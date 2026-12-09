@@ -69,11 +69,13 @@ def test_spa_index_static_assets_and_health(web_client: TestClient):
     assert "AI Study Agent" in res_html.text
     assert "/static/app.js" in res_html.text
     assert "btn-regenerate-lesson" in res_html.text
+    assert "depth-progression-card" in res_html.text
 
     res_js = web_client.get("/static/app.js")
     assert res_js.status_code == 200
     assert "initApp" in res_js.text
     assert "loadTopicExplanation" in res_js.text
+    assert "renderDepthProgressionCard" in res_js.text
 
     res_css = web_client.get("/static/styles.css")
     assert res_css.status_code == 200
@@ -91,7 +93,7 @@ def test_dashboard_empty_and_full_onboarding_shared_with_cli_store(
     """Testa dashboard vazio e criação de trilha via Web persistindo no mesmo SessionStore da CLI."""
     empty_dash = web_client.get("/api/dashboard").json()
     assert empty_dash["has_active_session"] is False
-    assert len(empty_dash["badges"]) == 17
+    assert len(empty_dash["badges"]) == 18
 
     q_list = [
         DiagnosticQuestion(id="q1", question="O que é FastAPI?", topic_focus="Intro", difficulty=KnowledgeLevel.BEGINNER),
@@ -264,8 +266,8 @@ def test_study_lab_debug_recall_srs_goal_and_export_flow(
     )
     assert res_reval.status_code == 200
     reval_data = res_reval.json()
-    assert reval_data["event"]["xp_gained"] == 125  # 100 + 25 (os 15 do lab já foram dados no checkpoint)
-    assert reval_data["dashboard"]["student"]["xp"] == 140  # 15 + 125
+    assert reval_data["event"]["xp_gained"] == 145  # 100 domínio + 25 excelência + 20 bônus (Feynman + Lab concluído)
+    assert reval_data["dashboard"]["student"]["xp"] == 160  # 15 lab checkpoint + 145 recall
     t2_after = next(t for t in reval_data["dashboard"]["curriculum"]["topics"] if t["id"] == "t2")
     assert t2_after["status"] == "available"
 
@@ -439,3 +441,85 @@ def test_web_study_explain_and_lab_cache_context_chaining_and_force_regenerate(
     assert rl2.json()["from_cache"] is True
     assert rl2.json()["lab"]["intro_brief"] == "Praticando yield no terminal"
     assert mock_llm.generate_structured.call_count == lab_calls_before + 1
+
+
+def test_web_depth_bonus_status_payload_and_four_pillar_aprendiz_360_unlock(
+    web_client: TestClient,
+    temp_store: SessionStore,
+    mock_services,
+):
+    """Valida exposição de depth_bonus_by_topic no dashboard e conquista aprendiz_360 ao fechar os 4 pilares."""
+    student = StudentProfile(id="s_360", name="Lucas", target_subject="Rust")
+    curr = Curriculum(
+        id="c_360",
+        student_id=student.id,
+        subject="Rust",
+        overview="Ownership e Borrowing",
+        topics=[Topic(id="t1", title="Ownership", description="Regras de posse", status=TopicStatus.AVAILABLE)],
+    )
+    temp_store.save_student(student)
+    temp_store.save_curriculum(curr)
+    temp_store.set_current_session(student.id, curr.id)
+
+    mock_services["teacher"].explain_topic.side_effect = [
+        "Aula Feynman Ownership",
+        "Aula Técnica Ownership",
+        "Aula Prática Ownership",
+    ]
+    mock_services["teacher"].summarize_key_takeaways.return_value = ["Um dono por vez"]
+    mock_services["teacher"].generate_guided_lab.return_value = GuidedLab(
+        topic_id="t1",
+        intro_brief="Testando move no cargo",
+        missions=[
+            LabMission(
+                step_number=1,
+                title="Compilar move",
+                instruction="Teste String move",
+                command_or_code="cargo check",
+                expected_outcome="Compilado",
+            )
+        ],
+    )
+
+    # Estuda os 3 métodos textuais + conclui missão do Lab -> pote acumula +80 XP
+    web_client.post("/api/study/explain", json={"topic_id": "t1", "style": "feynman"})
+    r_two = web_client.post("/api/study/explain", json={"topic_id": "t1", "style": "technical"}).json()
+    assert r_two["dashboard"]["depth_bonus_by_topic"]["t1"]["pending_bonus_xp"] == 20
+    assert r_two["dashboard"]["depth_bonus_by_topic"]["t1"]["next_pillar_bonus_delta"] == 25
+
+    web_client.post("/api/study/explain", json={"topic_id": "t1", "style": "practical"})
+    web_client.post("/api/study/lab", json={"topic_id": "t1"})
+    r_chk = web_client.post("/api/study/lab/checkpoint", json={"topic_id": "t1", "step_number": 1}).json()
+
+    bonus_info = r_chk["dashboard"]["depth_bonus_by_topic"]["t1"]
+    assert bonus_info["completed_pillars_count"] == 4
+    assert bonus_info["pending_bonus_xp"] == 80
+    assert bonus_info["remaining_pillars"] == []
+
+    # Aprova no Active Recall -> destrava +100 (1º domínio) + 80 (4/4 métodos) = 180 XP + badge aprendiz_360
+    q_obj = ActiveRecallQuestion(id="q_own", question="Explique ownership", expected_concepts=["Move"])
+    mock_services["evaluator"].generate_active_recall_question.return_value = q_obj
+    mock_services["evaluator"].evaluate_active_recall.return_value = ActiveRecallEvaluation(
+        question_id="q_own",
+        student_answer="Cada valor tem um único dono.",
+        score=88.0,
+        understood_concepts=["Move"],
+        missing_or_confused_concepts=[],
+        feedback="Excelente visão 360!",
+        is_passing=True,
+    )
+    from study_agent.core.evaluator import Evaluator as RealEvaluator
+
+    mock_services["evaluator"].update_topic_mastery.side_effect = RealEvaluator(
+        llm_client=MagicMock()
+    ).update_topic_mastery
+
+    res_eval = web_client.post(
+        "/api/study/recall/evaluate",
+        json={"topic_id": "t1", "question": q_obj.model_dump(mode="json"), "student_answer": "Um dono por vez."},
+    ).json()
+
+    assert res_eval["event"]["xp_gained"] == 180
+    assert res_eval["dashboard"]["depth_bonus_by_topic"]["t1"]["pending_bonus_xp"] == 0
+    unlocked = {b["id"] for b in res_eval["dashboard"]["badges"] if b["unlocked"]}
+    assert "aprendiz_360" in unlocked

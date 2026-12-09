@@ -40,6 +40,13 @@ class Evaluator:
 
     PASSING_SCORE_DEFAULT = 70.0
 
+    PILLAR_LABELS = {
+        "feynman": "Feynman (Intuição e Analogias)",
+        "technical": "Técnico (Arquitetura e Funcionamento Interno)",
+        "practical": "Prático (Código e Casos Reais)",
+        "guided_lab": "Laboratório Guiado (Execução Prática)",
+    }
+
     SYSTEM_QUESTION_PROMPT = (
         "Você é um avaliador pedagógico especialista na técnica de Active Recall (Recuperação Ativa). "
         "Sua função é formular perguntas abertas e instigantes que exijam do estudante conectar ideias, "
@@ -78,6 +85,16 @@ class Evaluator:
         takeaways = key_takeaways or topic.key_takeaways
         if takeaways:
             prompt_lines.append(f"Pontos-chave ensinados: {'; '.join(takeaways)}")
+
+        completed_pillars = topic.get_completed_study_pillars()
+        if len(completed_pillars) >= 2:
+            labels = [self.PILLAR_LABELS.get(p, p) for p in completed_pillars]
+            prompt_lines.extend(
+                [
+                    f"Métodos de estudo já aprofundados pelo aluno ({len(completed_pillars)}/4): {', '.join(labels)}.",
+                    "Como o estudante aprofundou o tópico por múltiplos ângulos, formule uma questão integradora que conecte essas perspectivas na prática.",
+                ]
+            )
 
         prompt_lines.extend(
             [

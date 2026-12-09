@@ -85,7 +85,7 @@
       </button>
       <button data-tab="badges" class="tab-btn px-4 py-2.5 text-sm font-medium border-b-2 border-transparent text-slate-400 hover:text-slate-200 whitespace-nowrap flex items-center gap-2">
         <span>🏅 Conquistas</span>
-        <span id="nav-badges-count" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0/17</span>
+        <span id="nav-badges-count" class="text-[11px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">0/18</span>
       </button>
     </nav>
   </header>
@@ -288,12 +288,22 @@
               <div id="lab-missions-list" class="space-y-4"></div>
             </div>
 
+            <!-- Bifurcação Pós-Aula: Continuar Aprofundando (+XP Acumulado) OU Checar Domínio -->
+            <div id="depth-progression-card" class="hidden rounded-2xl border border-emerald-500/30 bg-gradient-to-br from-emerald-950/25 via-slate-900/85 to-indigo-950/25 p-5 space-y-3.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <h3 class="text-sm font-bold text-emerald-300">🚀 Próximo Passo: Validar Domínio ou Aprofundar Assunto</h3>
+                <span id="depth-pot-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-500/20 text-amber-200 border border-amber-500/35"></span>
+              </div>
+              <p id="depth-pot-subtitle" class="text-xs text-slate-300 leading-relaxed"></p>
+              <div id="depth-next-actions" class="flex flex-wrap items-center gap-2 pt-1"></div>
+            </div>
+
             <!-- Área de Checagem Ativa (Active Recall) -->
-            <div class="rounded-2xl border border-indigo-500/30 bg-slate-900/80 p-6 space-y-4">
+            <div id="recall-section" class="rounded-2xl border border-indigo-500/30 bg-slate-900/80 p-6 space-y-4">
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 class="text-base font-bold text-indigo-300">🧠 Checagem Ativa de Domínio (Active Recall)</h3>
-                  <p class="text-xs text-slate-400">Nota >= 70% promove o tópico a Dominado (+100 XP no 1º domínio e +25 XP se >= 90%)</p>
+                  <p class="text-xs text-slate-400">Nota >= 70% promove a Dominado (+100 XP no 1º domínio, +25 XP se >= 90% e destrava o Pote Multi-Método até +80 XP)</p>
                 </div>
                 <button id="btn-start-recall" class="px-4 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition">
                   Gerar Pergunta de Avaliação
@@ -391,7 +401,7 @@
         </div>
       </section>
 
-      <!-- TAB 4: VITRINE DE CONQUISTAS (17 BADGES) -->
+      <!-- TAB 4: VITRINE DE CONQUISTAS (18 BADGES) -->
       <section id="tab-badges" class="tab-panel hidden space-y-6">
         <div class="rounded-2xl border border-slate-800 bg-slate-900/75 p-6">
           <div class="flex items-center justify-between mb-6">

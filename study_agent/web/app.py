@@ -175,6 +175,7 @@ def _serialize_dashboard(store: SessionStore) -> Dict[str, Any]:
             "goal_status": None,
             "srs_summary": None,
             "due_topics": [],
+            "depth_bonus_by_topic": {},
             "badges": [
                 {
                     **b.model_dump(mode="json"),
@@ -193,6 +194,10 @@ def _serialize_dashboard(store: SessionStore) -> Dict[str, Any]:
     goal_status = GamificationEngine.get_goal_status(curriculum)
     srs_summary = SpacedRepetitionEngine.get_queue_summary(curriculum)
     due_topics = SpacedRepetitionEngine.get_due_topics(curriculum)
+    depth_bonus_by_topic = {
+        t.id: GamificationEngine.get_depth_bonus_status(t).model_dump(mode="json")
+        for t in curriculum.topics
+    }
 
     unlocked_map = {b.badge_id: b.unlocked_at.isoformat() for b in student.unlocked_badges}
     badges_payload = [
@@ -214,6 +219,7 @@ def _serialize_dashboard(store: SessionStore) -> Dict[str, Any]:
         "goal_status": goal_status.model_dump(mode="json"),
         "srs_summary": srs_summary.model_dump(mode="json"),
         "due_topics": [t.model_dump(mode="json") for t in due_topics],
+        "depth_bonus_by_topic": depth_bonus_by_topic,
         "badges": badges_payload,
         "mermaid_code": build_interactive_mermaid(curriculum),
         "students": students_list,

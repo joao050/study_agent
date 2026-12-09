@@ -11,6 +11,9 @@ from study_agent.core.gamification import (
 from study_agent.models.curriculum import (
     ActiveRecallEvaluation,
     Curriculum,
+    ExplanationStyle,
+    GuidedLab,
+    LabMission,
     Topic,
     TopicStatus,
 )
@@ -73,10 +76,11 @@ def test_badge_catalog_integrity_and_categories():
     """Garante unicidade dos IDs e cobertura das 6 categorias oficiais."""
     ids = [b.id for b in BADGE_CATALOG]
     assert len(ids) == len(set(ids))
-    assert len(BADGE_CATALOG) == 17
+    assert len(BADGE_CATALOG) == 18
     categories_present = {b.category for b in BADGE_CATALOG}
     assert categories_present == set(BadgeCategory)
     assert "adquirindo_conhecimento" in BADGE_BY_ID
+    assert "aprendiz_360" in BADGE_BY_ID
     assert "memoria_blindada" in BADGE_BY_ID
 
 
@@ -296,3 +300,95 @@ def test_overdue_goal_unlocks_track_complete_but_not_mission_accomplished(
     assert student.has_badge("trilha_completa")
     assert not student.has_badge("missao_cumprida")
     assert not student.has_badge("sprint_vencida")
+
+
+def test_multimethod_depth_bonus_four_pillars_anti_farming_and_aprendiz_360_badge(
+    student: StudentProfile, curriculum: Curriculum
+):
+    """Testa pote acumulativo dos 4 pilares, trava anti-farming do Lab, pagamento incremental e badge aprendiz_360."""
+    t1 = curriculum.topics[0]
+
+    # 1. Estuda Feynman e apenas abre o Lab sem concluir missão -> só 1 pilar elegível (0 XP bônus)
+    t1.record_explanation(ExplanationStyle.FEYNMAN, "Analogia simples")
+    t1.record_guided_lab(
+        GuidedLab(
+            topic_id=t1.id,
+            intro_brief="Lab prático",
+            missions=[
+                LabMission(
+                    step_number=1,
+                    title="Rodar servidor",
+                    instruction="Inicie uvicorn",
+                    command_or_code="uvicorn app:app",
+                    expected_outcome="Running",
+                )
+            ],
+        )
+    )
+    assert t1.get_completed_study_pillars() == ["feynman"]
+    status_1 = GamificationEngine.get_depth_bonus_status(t1)
+    assert status_1.completed_pillars_count == 1
+    assert status_1.pending_bonus_xp == 0
+    assert status_1.next_pillar_bonus_delta == 20
+
+    # 2. Aprofunda no Técnico -> 2 pilares elegíveis (+20 XP no pote), mas reprovação no Recall não libera
+    t1.record_explanation(ExplanationStyle.TECHNICAL, "Especificação ASGI")
+    status_2 = GamificationEngine.get_depth_bonus_status(t1)
+    assert status_2.completed_pillars_count == 2
+    assert status_2.pending_bonus_xp == 20
+    assert status_2.next_pillar_bonus_delta == 25  # 3º pilar eleva total de 20 para 45 (+25)
+
+    ev_fail = GamificationEngine.process_topic_evaluation(
+        student=student,
+        curriculum=curriculum,
+        topic=t1,
+        evaluation=_make_eval(55.0, passing=False),
+        was_mastered_before=False,
+    )
+    assert ev_fail.xp_gained == 0
+    assert t1.rewarded_depth_bonus_xp == 0
+
+    # 3. Aprova no Active Recall com 2 pilares -> +100 (1º domínio) + 20 (bônus 2 pilares) = 120 XP
+    t1.status = TopicStatus.MASTERED
+    ev_pass_2 = GamificationEngine.process_topic_evaluation(
+        student=student,
+        curriculum=curriculum,
+        topic=t1,
+        evaluation=_make_eval(80.0, passing=True),
+        was_mastered_before=False,
+    )
+    assert ev_pass_2.xp_gained == 120
+    assert t1.rewarded_depth_bonus_xp == 20
+    assert not student.has_badge("aprendiz_360")
+
+    # Reavaliar sem novos pilares não farma bônus
+    ev_dup = GamificationEngine.process_topic_evaluation(
+        student=student,
+        curriculum=curriculum,
+        topic=t1,
+        evaluation=_make_eval(82.0, passing=True),
+        was_mastered_before=True,
+    )
+    assert ev_dup.xp_gained == 0
+
+    # 4. Completa Prático + conclui missão do Lab -> 4/4 pilares (total 80 - 20 já pagos = +60 XP + badge aprendiz_360)
+    t1.record_explanation(ExplanationStyle.PRACTICAL, "Snippet completo")
+    t1.completed_lab_steps = 1
+    t1.rewarded_lab_steps = 1  # simula que os +15 XP do checkpoint já foram pagos
+
+    status_4 = GamificationEngine.get_depth_bonus_status(t1)
+    assert status_4.completed_pillars_count == 4
+    assert status_4.total_tier_bonus_xp == 80
+    assert status_4.pending_bonus_xp == 60
+    assert status_4.remaining_pillars == []
+
+    ev_pass_4 = GamificationEngine.process_topic_evaluation(
+        student=student,
+        curriculum=curriculum,
+        topic=t1,
+        evaluation=_make_eval(85.0, passing=True),
+        was_mastered_before=True,
+    )
+    assert ev_pass_4.xp_gained == 60
+    assert t1.rewarded_depth_bonus_xp == 80
+    assert student.has_badge("aprendiz_360")

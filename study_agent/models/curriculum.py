@@ -185,6 +185,11 @@ class Topic(BaseModel):
         default=False,
         description="Indica se o bônus de excelência (+25 por nota >= 90%) já foi concedido",
     )
+    rewarded_depth_bonus_xp: int = Field(
+        default=0,
+        ge=0,
+        description="Total acumulado de XP bônus multi-método (4 pilares) já creditado neste tópico",
+    )
     easiness_factor: float = Field(
         default=2.5,
         ge=1.3,
@@ -237,6 +242,36 @@ class Topic(BaseModel):
         """Armazena ou atualiza o roteiro de Laboratório Guiado e registra sua visita."""
         self.cached_guided_lab = lab
         self._register_visited_style(ExplanationStyle.GUIDED_LAB.value)
+
+    def get_completed_study_pillars(self) -> List[str]:
+        """
+        Retorna os pilares de estudo efetivamente cumpridos neste tópico (até 4):
+        - Textuais ('feynman', 'technical', 'practical'): aula gerada/estudada;
+        - Prático ('guided_lab'): exige ao menos 1 missão prática concluída (anti-farming).
+        """
+        text_pillars = {
+            ExplanationStyle.FEYNMAN.value,
+            ExplanationStyle.TECHNICAL.value,
+            ExplanationStyle.PRACTICAL.value,
+        }
+        eligible = set()
+        for style_key in text_pillars:
+            if style_key in self.cached_explanations or style_key in self.studied_styles:
+                eligible.add(style_key)
+        if self.completed_lab_steps >= 1:
+            eligible.add(ExplanationStyle.GUIDED_LAB.value)
+
+        ordered: List[str] = [s for s in self.studied_styles if s in eligible]
+        canonical_order = (
+            ExplanationStyle.FEYNMAN.value,
+            ExplanationStyle.TECHNICAL.value,
+            ExplanationStyle.PRACTICAL.value,
+            ExplanationStyle.GUIDED_LAB.value,
+        )
+        for pillar in canonical_order:
+            if pillar in eligible and pillar not in ordered:
+                ordered.append(pillar)
+        return ordered
 
 
 class Curriculum(BaseModel):

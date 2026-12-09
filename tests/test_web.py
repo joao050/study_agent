@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 
 from study_agent.core.diagnostician import DiagnosticReport
 from study_agent.core.exporter import StudyExporter
-from study_agent.core.llm_client import LLMAuthenticationError, LLMConnectionError
+from study_agent.core.llm_client import LLMAuthenticationError, LLMClient, LLMConnectionError
+from study_agent.core.teacher import GuidedLabPayload, KeyTakeawaysPayload, Teacher
 from study_agent.models.curriculum import (
     ActiveRecallEvaluation,
     ActiveRecallQuestion,
@@ -67,10 +68,12 @@ def test_spa_index_static_assets_and_health(web_client: TestClient):
     assert res_html.status_code == 200
     assert "AI Study Agent" in res_html.text
     assert "/static/app.js" in res_html.text
+    assert "btn-regenerate-lesson" in res_html.text
 
     res_js = web_client.get("/static/app.js")
     assert res_js.status_code == 200
     assert "initApp" in res_js.text
+    assert "loadTopicExplanation" in res_js.text
 
     res_css = web_client.get("/static/styles.css")
     assert res_css.status_code == 200
@@ -324,3 +327,115 @@ def test_web_llm_exception_handlers_return_friendly_http_codes(
     res_429 = web_client.post("/api/onboarding/questions", json={"target_subject": "Python"})
     assert res_429.status_code == 429
     assert "4 tentativa(s)" in res_429.json()["detail"]
+
+
+def test_web_study_explain_and_lab_cache_context_chaining_and_force_regenerate(
+    temp_store: SessionStore,
+    tmp_path,
+):
+    """Valida cache instantâneo (0 chamadas LLM na revisita), context chaining entre estilos e regeneração seletiva."""
+    student = StudentProfile(id="s_cache", name="Ana", target_subject="Python", current_level=KnowledgeLevel.INTERMEDIATE)
+    curr = Curriculum(
+        id="c_cache",
+        student_id=student.id,
+        subject="Python",
+        overview="Trilha Python",
+        topics=[Topic(id="t1", title="Generators", description="yield e lazy evaluation", status=TopicStatus.AVAILABLE)],
+    )
+    temp_store.save_student(student)
+    temp_store.save_curriculum(curr)
+    temp_store.set_current_session(student.id, curr.id)
+
+    mock_llm = MagicMock(spec=LLMClient)
+    mock_llm.generate.side_effect = [
+        "Analogia Feynman: esteira sob demanda.",
+        "Detalhe Técnico: frame suspenso e protocolo iterator.",
+        "Nova Analogia Feynman: torneira aberta só quando precisa.",
+    ]
+
+    lab_payload = GuidedLabPayload(
+        intro_brief="Praticando yield no terminal",
+        missions=[
+            LabMission(
+                step_number=1,
+                title="Criar gerador",
+                instruction="Use yield",
+                command_or_code="python -c \"g = (x for x in range(3)); print(next(g))\"",
+                expected_outcome="0",
+            )
+        ],
+    )
+    takeaways_payload = KeyTakeawaysPayload(takeaways=["yield pausa o frame local"])
+
+    def _fake_structured(*, response_model, **kwargs):
+        if response_model is GuidedLabPayload:
+            return lab_payload
+        return takeaways_payload
+
+    mock_llm.generate_structured.side_effect = _fake_structured
+
+    real_teacher = Teacher(llm_client=mock_llm)
+    app = create_app(
+        store_factory=lambda: temp_store,
+        teacher_factory=lambda: real_teacher,
+        exporter_factory=lambda: StudyExporter(base_dir=tmp_path / "exports"),
+    )
+    client = TestClient(app)
+
+    # 1. Primeira visita em Feynman -> gera via LLM e grava cache
+    r1 = client.post("/api/study/explain", json={"topic_id": "t1", "style": "feynman"})
+    assert r1.status_code == 200
+    assert r1.json()["from_cache"] is False
+    assert r1.json()["explanation"] == "Analogia Feynman: esteira sob demanda."
+    assert r1.json()["studied_styles"] == ["feynman"]
+    assert mock_llm.generate.call_count == 1
+
+    # 2. Transição para Técnico -> usa Context Chaining com a aula Feynman anterior
+    r2 = client.post("/api/study/explain", json={"topic_id": "t1", "style": "technical"})
+    assert r2.status_code == 200
+    assert r2.json()["from_cache"] is False
+    assert r2.json()["explanation"] == "Detalhe Técnico: frame suspenso e protocolo iterator."
+    assert r2.json()["studied_styles"] == ["feynman", "technical"]
+    assert mock_llm.generate.call_count == 2
+    second_prompt = mock_llm.generate.call_args_list[1].kwargs["prompt"]
+    assert "esteira sob demanda" in second_prompt
+    assert "Ponte de Continuidade" in second_prompt
+
+    # 3. Revisita Feynman -> retorno instantâneo do cache com ZERO novas chamadas ao LLM
+    prev_structured_calls = mock_llm.generate_structured.call_count
+    r3 = client.post("/api/study/explain", json={"topic_id": "t1", "style": "feynman"})
+    assert r3.status_code == 200
+    assert r3.json()["from_cache"] is True
+    assert r3.json()["explanation"] == "Analogia Feynman: esteira sob demanda."
+    assert mock_llm.generate.call_count == 2
+    assert mock_llm.generate_structured.call_count == prev_structured_calls
+
+    # 4. Regeneração explícita de Feynman -> renova apenas Feynman sem duplicar studied_styles
+    r4 = client.post(
+        "/api/study/explain",
+        json={"topic_id": "t1", "style": "feynman", "force_regenerate": True},
+    )
+    assert r4.status_code == 200
+    assert r4.json()["from_cache"] is False
+    assert r4.json()["explanation"] == "Nova Analogia Feynman: torneira aberta só quando precisa."
+    assert r4.json()["studied_styles"] == ["feynman", "technical"]
+    assert mock_llm.generate.call_count == 3
+
+    # Revisita Feynman após regenerar -> traz a nova versão cacheada
+    r5 = client.post("/api/study/explain", json={"topic_id": "t1", "style": "feynman"})
+    assert r5.json()["from_cache"] is True
+    assert r5.json()["explanation"] == "Nova Analogia Feynman: torneira aberta só quando precisa."
+
+    # 5. Laboratório Guiado também persiste em cache na 2ª abertura
+    lab_calls_before = mock_llm.generate_structured.call_count
+    rl1 = client.post("/api/study/lab", json={"topic_id": "t1"})
+    assert rl1.status_code == 200
+    assert rl1.json()["from_cache"] is False
+    assert rl1.json()["studied_styles"] == ["feynman", "technical", "guided_lab"]
+    assert mock_llm.generate_structured.call_count == lab_calls_before + 1
+
+    rl2 = client.post("/api/study/lab", json={"topic_id": "t1"})
+    assert rl2.status_code == 200
+    assert rl2.json()["from_cache"] is True
+    assert rl2.json()["lab"]["intro_brief"] == "Praticando yield no terminal"
+    assert mock_llm.generate_structured.call_count == lab_calls_before + 1

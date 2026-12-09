@@ -253,6 +253,15 @@
           <div class="lg:col-span-8 space-y-6">
             <!-- Área de Aula Explicativa -->
             <div id="lesson-card" class="rounded-2xl border border-slate-800 bg-slate-900/75 p-6">
+              <div id="lesson-header" class="hidden flex flex-wrap items-center justify-between gap-2 pb-4 mb-4 border-b border-slate-800/80">
+                <div class="flex items-center gap-2">
+                  <span id="lesson-style-badge" class="text-xs font-bold px-2.5 py-1 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"></span>
+                  <span id="lesson-cache-pill" class="text-[11px] text-slate-400"></span>
+                </div>
+                <button id="btn-regenerate-lesson" class="text-xs px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950/80 hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Gerar um novo roteiro de aula para este método">
+                  🔄 Regenerar explicação
+                </button>
+              </div>
               <div id="lesson-placeholder" class="text-center py-10 text-slate-400 text-sm">
                 👆 Escolha acima um estilo de explicação (<strong>Feynman</strong>, <strong>Técnico</strong>, <strong>Prático</strong>) ou abra o <strong>Laboratório Guiado</strong> para colocar a mão na massa!
               </div>
@@ -265,9 +274,14 @@
 
             <!-- Área de Laboratório Guiado Passo a Passo -->
             <div id="lab-container" class="hidden rounded-2xl border border-fuchsia-500/30 bg-slate-900/80 p-6 space-y-4">
-              <div class="flex items-center justify-between">
+              <div class="flex flex-wrap items-center justify-between gap-2">
                 <h3 class="text-base font-bold text-fuchsia-300">🧪 Roteiro de Laboratório Prático</h3>
-                <span id="lab-progress-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-200"></span>
+                <div class="flex items-center gap-2">
+                  <span id="lab-progress-badge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-fuchsia-500/20 text-fuchsia-200"></span>
+                  <button id="btn-regenerate-lab" class="text-xs px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-950/80 hover:bg-slate-800 text-slate-300 hover:text-white transition" title="Gerar novas missões práticas para este tópico">
+                    🔄 Regenerar
+                  </button>
+                </div>
               </div>
               <p id="lab-intro" class="text-sm text-slate-300 leading-relaxed"></p>
               <div id="lab-prereq" class="hidden text-xs bg-amber-500/10 border border-amber-500/30 text-amber-200 rounded-xl p-3"></div>

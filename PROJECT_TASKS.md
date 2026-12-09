@@ -1,23 +1,25 @@
 # PROJECT_TASKS.md — Registro Vivo de Tarefas (AI Study Agent)
 
 ## 1. Fase Atual
-- **Fase:** Fase 3 Concluída ✅ — Gamificação, Repetição Espaçada (SRS) & Interface Web Integrada 🚀
-- **Objetivo:** Todas as entregas das Fases 1, 2 e 3 (`#TASK-01` a `#TASK-15`) implementadas, integradas entre CLI e Web e cobertas por testes automatizados.
+- **Fase:** Fase 4 em Execução 🛠️ — Fluidez Multi-Método, Combo de Profundidade & Interface Web *Clean* 🚀
+- **Objetivo:** Aprimorar a experiência pedagógica e visual da Interface Web com encadeamento sem repetição entre métodos de ensino, cache instantâneo com opção de regeneração, pote de XP acumulativo integrando os 4 pilares e redesign *clean* com revelação progressiva.
 
 ## 2. Em Andamento
-- Nenhuma tarefa pendente (Fase 3 100% entregue; aguardando definição de próximos passos ou release na `main`).
+- Nenhuma tarefa em código aberto no momento (`#TASK-16` concluída; próxima da fila: `#TASK-17`).
 
-## 3. Planejadas (Backlog Oficial — Fase 3)
-- *Todas as tarefas da Fase 3 (`#TASK-13`, `#TASK-15` e `#TASK-14`) foram concluídas!*
+## 3. Planejadas (Backlog Oficial — Fase 4)
+- [ ] `#TASK-17` | Pote de XP acumulativo multi-método integrando os 4 pilares (*Feynman*, *Técnico*, *Prático* e *Lab Guiado* com missão concluída) destravado no *Active Recall*, conquista *"Aprendiz 360°"* e barra de decisão pós-aula (*Active Recall* vs. *Aprofundar em outro método*).
+- [ ] `#TASK-18` | Redesign *clean* da Interface Web: substituição dos 4 cards grandes do topo por cápsula de Perfil expansível + pílulas mini clicáveis (`🎯 Meta` e `🔄 SRS`) na navbar, e Estação Lateral `sticky` unificada com mini-abas (`💬 Dúvidas` | `🔧 Debug`).
 
 ---
 
-## 4. Backlog Futuro (Pós-Fase 3)
-- A definir após conclusão da Fase 3.
+## 4. Backlog Futuro (Pós-Fase 4)
+- A definir após conclusão da Fase 4.
 
 ---
 
 ## 5. Concluídas
+- [x] `#TASK-16` | 09/12/2026 | Cache pedagógico persistente por estilo e laboratório em `Topic` (`cached_explanations`, `studied_styles`, `cached_guided_lab`), *Context Chaining* auto-complementar sem repetição no `Teacher.explain_topic()` e regeneração seletiva (`force_regenerate` + botão `🔄 Regenerar explicação`) na API/SPA com testes | `study_agent/models/curriculum.py`, `study_agent/core/teacher.py`, `study_agent/web/app.py`, `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `tests/test_models.py`, `tests/test_teacher.py`, `tests/test_web.py`
 - [x] `#TASK-14` | 27/11/2026 | Interface Gráfica / Web Studio Integrado em FastAPI + Uvicorn + SPA moderna (`index.html`, `app.js`, `styles.css` com Tailwind, Marked e Mermaid.js), comando CLI `web`, compartilhamento direto do `SessionStore` e testes de integração | `study_agent/web/__init__.py`, `study_agent/web/app.py`, `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `study_agent/web/static/styles.css`, `study_agent/cli.py`, `requirements.txt`, `pyproject.toml`, `README.md`, `tests/test_web.py`, `tests/test_cli.py`
 - [x] `#TASK-15` | 27/11/2026 | Motor de Repetição Espaçada SM-2 (`SpacedRepetitionEngine`), campos retrocompatíveis em `Topic`, agendamento automático pós-domínio, comando CLI `review` (mantendo Streak com 0 XP e conquista *Memória Blindada*) e testes | `study_agent/core/srs.py`, `study_agent/core/evaluator.py`, `study_agent/core/__init__.py`, `study_agent/models/curriculum.py`, `study_agent/cli.py`, `README.md`, `tests/test_srs.py`, `tests/test_models.py`, `tests/test_cli.py`
 - [x] `#TASK-13` | 27/11/2026 | Motor de gamificação (XP prático anti-farming, níveis Iniciante..Mestre, streaks locais, metas com prazo e 17 conquistas em 6 categorias), comando CLI goal e vitrine em status --badges com testes | `study_agent/core/gamification.py`, `study_agent/core/__init__.py`, `study_agent/models/student.py`, `study_agent/models/curriculum.py`, `study_agent/models/__init__.py`, `study_agent/cli.py`, `README.md`, `tests/test_gamification.py`, `tests/test_models.py`, `tests/test_cli.py`
@@ -54,3 +56,4 @@
 - **Decisão 17 (25/11/2026):** Stack da Interface Web (`#TASK-14`) definida como `FastAPI` + Web App leve integrado (`Uvicorn` + HTML/Tailwind/JS moderno + `Mermaid.js`), servida diretamente pelo Python via comando `web` sem necessidade de Node.js/npm e compartilhando o mesmo `SessionStore` JSON com a CLI.
 - **Decisão 18 (25/11/2026):** Design de Gamificação (`#TASK-13`) com separação estrita entre *Hábito* (Streak) e *Prática Real* (XP): revisões rápidas (SRS) mantêm a ofensiva diária acesa nos dias corridos mas concedem `0 XP`, restringindo o ganho de XP ao avanço prático inédito (missões de laboratório e domínio de tópicos). Inclusão de metas temporais opcionais/editáveis (`target_days` / `deadline_at`) e catálogo unificado de conquistas em 6 categorias.
 - **Decisão 19 (25/11/2026):** Sequência de engenharia da Fase 3 definida como "Motores Primeiro, Vitrine Depois" (`#TASK-13` Gamificação ➔ `#TASK-15` SRS ➔ `#TASK-14` Interface Web), garantindo que regras de XP, metas, conquistas e fila de repetição espaçada estejam consolidadas e testadas no `core/` antes da construção do Dashboard Web.
+- **Decisão 20 (09/12/2026):** Cache pedagógico persistente por tópico (`cached_explanations`, `studied_styles` ordenado sem duplicatas e `cached_guided_lab`) combinado a *Context Chaining* em `Teacher.explain_topic()`: a 1ª lente introduz o tópico e as seguintes constroem pontes diretas sem reintroduzir conceitos básicos, enquanto revisitas retornam em `0ms` sem custo de API (com opção explícita de `force_regenerate`).

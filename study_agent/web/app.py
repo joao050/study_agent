@@ -73,6 +73,7 @@ class GoalUpdateRequest(BaseModel):
 class ExplainTopicRequest(BaseModel):
     topic_id: str
     style: ExplanationStyle = ExplanationStyle.FEYNMAN
+    force_regenerate: bool = False
 
 
 class DoubtRequest(BaseModel):
@@ -83,6 +84,7 @@ class DoubtRequest(BaseModel):
 
 class LabRequest(BaseModel):
     topic_id: str
+    force_regenerate: bool = False
 
 
 class LabCheckpointRequest(BaseModel):
@@ -415,29 +417,57 @@ def create_app(
         store = get_store_fn()
         student, curriculum = _require_active_session(store)
         topic = _require_topic(curriculum, payload.topic_id)
+        style_key = payload.style.value
+
+        if not payload.force_regenerate and style_key in topic.cached_explanations:
+            return {
+                "topic_id": topic.id,
+                "style": style_key,
+                "explanation": topic.cached_explanations[style_key],
+                "key_takeaways": topic.key_takeaways,
+                "from_cache": True,
+                "studied_styles": list(topic.studied_styles),
+                "dashboard": _serialize_dashboard(store),
+            }
+
+        ordered_previous = {
+            s: topic.cached_explanations[s]
+            for s in topic.studied_styles
+            if s != style_key and s in topic.cached_explanations
+        }
+        for s, txt in topic.cached_explanations.items():
+            if s != style_key and s not in ordered_previous:
+                ordered_previous[s] = txt
 
         teacher = get_teacher_fn()
         explanation = teacher.explain_topic(
             topic=topic,
             style=payload.style,
             student_context=f"Aluno nível {student.current_level.value}",
+            previous_explanations=ordered_previous or None,
         )
 
+        topic.record_explanation(payload.style, explanation)
+        if topic.status == TopicStatus.AVAILABLE:
+            topic.status = TopicStatus.IN_PROGRESS
+
         takeaways = topic.key_takeaways
-        try:
-            takeaways = teacher.summarize_key_takeaways(topic, explanation)
-            topic.key_takeaways = takeaways
-            if topic.status == TopicStatus.AVAILABLE:
-                topic.status = TopicStatus.IN_PROGRESS
-            store.save_curriculum(curriculum)
-        except LLMClientError:
-            pass
+        if not takeaways or payload.force_regenerate:
+            try:
+                takeaways = teacher.summarize_key_takeaways(topic, explanation)
+                topic.key_takeaways = takeaways
+            except LLMClientError:
+                pass
+
+        store.save_curriculum(curriculum)
 
         return {
             "topic_id": topic.id,
-            "style": payload.style.value,
+            "style": style_key,
             "explanation": explanation,
             "key_takeaways": takeaways,
+            "from_cache": False,
+            "studied_styles": list(topic.studied_styles),
             "dashboard": _serialize_dashboard(store),
         }
 
@@ -461,8 +491,18 @@ def create_app(
         student, curriculum = _require_active_session(store)
         topic = _require_topic(curriculum, payload.topic_id)
 
+        if not payload.force_regenerate and topic.cached_guided_lab is not None:
+            return {
+                "lab": topic.cached_guided_lab.model_dump(mode="json"),
+                "completed_lab_steps": topic.completed_lab_steps,
+                "from_cache": True,
+                "studied_styles": list(topic.studied_styles),
+                "dashboard": _serialize_dashboard(store),
+            }
+
         teacher = get_teacher_fn()
         lab = teacher.generate_guided_lab(topic=topic, student=student)
+        topic.record_guided_lab(lab)
         topic.total_lab_missions = max(topic.total_lab_missions, len(lab.missions))
         if topic.status == TopicStatus.AVAILABLE:
             topic.status = TopicStatus.IN_PROGRESS
@@ -471,6 +511,8 @@ def create_app(
         return {
             "lab": lab.model_dump(mode="json"),
             "completed_lab_steps": topic.completed_lab_steps,
+            "from_cache": False,
+            "studied_styles": list(topic.studied_styles),
             "dashboard": _serialize_dashboard(store),
         }
 

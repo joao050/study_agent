@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -209,6 +209,34 @@ class Topic(BaseModel):
         default_factory=list,
         description="Histórico de avaliações de Active Recall realizadas neste tópico",
     )
+    cached_explanations: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Cache persistente de aulas Markdown geradas por estilo pedagógico",
+    )
+    studied_styles: List[str] = Field(
+        default_factory=list,
+        description="Ordem cronológica sem duplicatas dos métodos pedagógicos visitados neste tópico",
+    )
+    cached_guided_lab: Optional[GuidedLab] = Field(
+        default=None,
+        description="Cache persistente do roteiro de Laboratório Guiado gerado para este tópico",
+    )
+
+    def _register_visited_style(self, style_key: str) -> None:
+        """Registra a visita ao método preservando a ordem cronológica sem duplicatas."""
+        if style_key not in self.studied_styles:
+            self.studied_styles.append(style_key)
+
+    def record_explanation(self, style: ExplanationStyle, content: str) -> None:
+        """Armazena ou atualiza a aula de um estilo pedagógico e registra sua visita."""
+        style_key = style.value if isinstance(style, ExplanationStyle) else str(style)
+        self.cached_explanations[style_key] = content
+        self._register_visited_style(style_key)
+
+    def record_guided_lab(self, lab: GuidedLab) -> None:
+        """Armazena ou atualiza o roteiro de Laboratório Guiado e registra sua visita."""
+        self.cached_guided_lab = lab
+        self._register_visited_style(ExplanationStyle.GUIDED_LAB.value)
 
 
 class Curriculum(BaseModel):

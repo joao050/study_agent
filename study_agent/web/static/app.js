@@ -3,11 +3,18 @@
 const state = {
   dashboard: null,
   selectedTopicId: null,
+  currentStyle: null,
   currentExplanation: "",
   currentRecallQuestion: null,
   currentSrsTopicId: null,
   currentSrsQuestion: null,
   onboardingQuestions: [],
+};
+
+const STYLE_META = {
+  feynman: { baseLabel: "💡 Feynman", title: "💡 Método Feynman" },
+  technical: { baseLabel: "⚙️ Técnico", title: "⚙️ Método Técnico" },
+  practical: { baseLabel: "💻 Prático", title: "💻 Método Prático" },
 };
 
 const CATEGORY_LABELS = {
@@ -223,7 +230,13 @@ function applyDashboard(dash) {
   renderMermaidDiagram(dash.mermaid_code);
 
   // Study Tab Topic Selector
+  const prevSelected = state.selectedTopicId;
   populateStudyTopicSelector(curriculum.topics);
+  const currentTopic = getSelectedTopic();
+  updateStyleButtonsState(currentTopic);
+  if (prevSelected !== state.selectedTopicId || (!state.currentExplanation && currentTopic)) {
+    syncStudyWorkspaceForSelectedTopic();
+  }
 
   // SRS Tab
   renderSrsQueue(dash.due_topics, srs);
@@ -283,7 +296,10 @@ function renderTopicsList(topics) {
   container.querySelectorAll(".btn-open-topic").forEach((btn) => {
     btn.onclick = () => {
       state.selectedTopicId = btn.dataset.openTopic;
+      state.currentStyle = null;
+      state.currentExplanation = "";
       populateStudyTopicSelector(topics);
+      syncStudyWorkspaceForSelectedTopic();
       switchTab("study");
     };
   });
@@ -417,6 +433,192 @@ async function startSrsReviewItem(topicId) {
   }
 }
 
+function getSelectedTopic() {
+  return state.dashboard?.curriculum?.topics?.find((t) => t.id === state.selectedTopicId) || null;
+}
+
+function updateStyleButtonsState(topic) {
+  const cachedMap = topic?.cached_explanations || {};
+  document.querySelectorAll(".btn-explain").forEach((btn) => {
+    const style = btn.dataset.style;
+    const meta = STYLE_META[style];
+    if (!meta) return;
+    const isCached = Boolean(cachedMap[style]);
+    const isActive = state.currentStyle === style;
+    btn.textContent = isCached ? `${meta.baseLabel} ✓` : meta.baseLabel;
+    btn.classList.toggle("ring-2", isActive);
+    btn.classList.toggle("ring-white/60", isActive);
+  });
+
+  const labBtn = document.getElementById("btn-generate-lab");
+  if (labBtn) {
+    const hasLab = Boolean(topic?.cached_guided_lab);
+    labBtn.textContent = hasLab
+      ? "🧪 Laboratório Guiado ✓ (+15 XP/missão)"
+      : "🧪 Laboratório Guiado (+15 XP/missão)";
+  }
+}
+
+function renderLessonView(style, explanation, takeaways, fromCache, studiedStyles = []) {
+  state.currentStyle = style;
+  state.currentExplanation = explanation;
+
+  document.getElementById("lesson-placeholder").classList.add("hidden");
+  const headerEl = document.getElementById("lesson-header");
+  const badgeEl = document.getElementById("lesson-style-badge");
+  const pillEl = document.getElementById("lesson-cache-pill");
+
+  headerEl.classList.remove("hidden");
+  badgeEl.textContent = STYLE_META[style]?.title || style;
+
+  const textStyles = studiedStyles.filter((s) => s !== "guided_lab");
+  const styleOrderIdx = textStyles.indexOf(style);
+  if (fromCache) {
+    pillEl.textContent = "⚡ Aula fixa carregada instantaneamente";
+  } else if (styleOrderIdx > 0) {
+    pillEl.textContent = "🔗 Aula complementar (continuação sem repetição)";
+  } else {
+    pillEl.textContent = "✨ Roteiro salvo neste tópico";
+  }
+
+  const contentEl = document.getElementById("lesson-content");
+  contentEl.innerHTML = renderMarkdown(explanation);
+  contentEl.classList.remove("hidden");
+
+  const tkWrap = document.getElementById("lesson-takeaways");
+  const tkList = document.getElementById("lesson-takeaways-list");
+  if (Array.isArray(takeaways) && takeaways.length > 0) {
+    tkList.innerHTML = takeaways.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+    tkWrap.classList.remove("hidden");
+  } else {
+    tkWrap.classList.add("hidden");
+  }
+
+  updateStyleButtonsState(getSelectedTopic());
+}
+
+function syncStudyWorkspaceForSelectedTopic() {
+  const topic = getSelectedTopic();
+  document.getElementById("recall-box").classList.add("hidden");
+  document.getElementById("recall-result").classList.add("hidden");
+
+  if (!topic) return;
+
+  const cachedMap = topic.cached_explanations || {};
+  const textVisited = (topic.studied_styles || []).filter((s) => cachedMap[s]);
+  const preferredStyle =
+    (state.currentStyle && cachedMap[state.currentStyle] ? state.currentStyle : null) ||
+    textVisited[textVisited.length - 1] ||
+    Object.keys(cachedMap)[0] ||
+    null;
+
+  if (preferredStyle && cachedMap[preferredStyle]) {
+    renderLessonView(
+      preferredStyle,
+      cachedMap[preferredStyle],
+      topic.key_takeaways || [],
+      true,
+      topic.studied_styles || []
+    );
+  } else {
+    state.currentStyle = null;
+    state.currentExplanation = "";
+    document.getElementById("lesson-header").classList.add("hidden");
+    document.getElementById("lesson-content").classList.add("hidden");
+    document.getElementById("lesson-takeaways").classList.add("hidden");
+    document.getElementById("lesson-placeholder").classList.remove("hidden");
+  }
+
+  if (topic.cached_guided_lab) {
+    renderGuidedLab(topic.cached_guided_lab, topic.completed_lab_steps || 0);
+  } else {
+    document.getElementById("lab-container").classList.add("hidden");
+  }
+
+  updateStyleButtonsState(topic);
+}
+
+async function loadTopicExplanation(style, forceRegenerate = false) {
+  if (!state.selectedTopicId || !style) return;
+  const topic = getSelectedTopic();
+  const cachedText = topic?.cached_explanations?.[style];
+
+  if (!forceRegenerate && cachedText) {
+    renderLessonView(
+      style,
+      cachedText,
+      topic.key_takeaways || [],
+      true,
+      topic.studied_styles || []
+    );
+    return;
+  }
+
+  try {
+    const res = await apiRequest(
+      "/api/study/explain",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          topic_id: state.selectedTopicId,
+          style,
+          force_regenerate: forceRegenerate,
+        }),
+      },
+      forceRegenerate
+        ? "Regenerando explicação deste método com o Professor..."
+        : "O Professor está preparando sua aula personalizada..."
+    );
+    applyDashboard(res.dashboard);
+    renderLessonView(
+      style,
+      res.explanation,
+      res.key_takeaways,
+      Boolean(res.from_cache),
+      res.studied_styles || []
+    );
+    if (forceRegenerate) {
+      showToast("Explicação Regenerada 🔄", "Novo roteiro salvo para este método.", "info");
+    }
+  } catch (err) {
+    showToast("Falha ao gerar explicação", escapeHtml(err.message), "error");
+  }
+}
+
+async function loadTopicGuidedLab(forceRegenerate = false) {
+  if (!state.selectedTopicId) return;
+  const topic = getSelectedTopic();
+
+  if (!forceRegenerate && topic?.cached_guided_lab) {
+    renderGuidedLab(topic.cached_guided_lab, topic.completed_lab_steps || 0);
+    document.getElementById("lab-container").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+
+  try {
+    const res = await apiRequest(
+      "/api/study/lab",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          topic_id: state.selectedTopicId,
+          force_regenerate: forceRegenerate,
+        }),
+      },
+      forceRegenerate
+        ? "Regenerando missões práticas do Laboratório Guiado..."
+        : "Montando missões práticas do Laboratório Guiado..."
+    );
+    applyDashboard(res.dashboard);
+    renderGuidedLab(res.lab, res.completed_lab_steps);
+    if (forceRegenerate) {
+      showToast("Laboratório Regenerado 🔄", "Novas missões salvas neste tópico.", "info");
+    }
+  } catch (err) {
+    showToast("Falha ao montar laboratório", escapeHtml(err.message), "error");
+  }
+}
+
 function bindEvents() {
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
@@ -443,63 +645,29 @@ function bindEvents() {
   // Study Topic Change
   document.getElementById("study-topic-select").onchange = (ev) => {
     state.selectedTopicId = ev.target.value;
-    const topic = state.dashboard?.curriculum?.topics?.find((t) => t.id === state.selectedTopicId);
+    state.currentStyle = null;
+    state.currentExplanation = "";
+    const topic = getSelectedTopic();
     if (topic) {
       document.getElementById("study-topic-desc").textContent = topic.description;
     }
-    document.getElementById("recall-box").classList.add("hidden");
-    document.getElementById("recall-result").classList.add("hidden");
+    syncStudyWorkspaceForSelectedTopic();
   };
 
-  // Explain Styles
+  // Explain Styles & Regeneration
   document.querySelectorAll(".btn-explain").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.selectedTopicId) return;
-      try {
-        const res = await apiRequest(
-          "/api/study/explain",
-          {
-            method: "POST",
-            body: JSON.stringify({ topic_id: state.selectedTopicId, style: btn.dataset.style }),
-          },
-          "O Professor está preparando sua aula personalizada..."
-        );
-        state.currentExplanation = res.explanation;
-        document.getElementById("lesson-placeholder").classList.add("hidden");
-        const contentEl = document.getElementById("lesson-content");
-        contentEl.innerHTML = renderMarkdown(res.explanation);
-        contentEl.classList.remove("hidden");
-
-        const tkWrap = document.getElementById("lesson-takeaways");
-        const tkList = document.getElementById("lesson-takeaways-list");
-        if (Array.isArray(res.key_takeaways) && res.key_takeaways.length > 0) {
-          tkList.innerHTML = res.key_takeaways.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
-          tkWrap.classList.remove("hidden");
-        } else {
-          tkWrap.classList.add("hidden");
-        }
-        applyDashboard(res.dashboard);
-      } catch (err) {
-        showToast("Falha ao gerar explicação", escapeHtml(err.message), "error");
-      }
-    };
+    btn.onclick = () => loadTopicExplanation(btn.dataset.style, false);
   });
 
-  // Guided Lab
-  document.getElementById("btn-generate-lab").onclick = async () => {
-    if (!state.selectedTopicId) return;
-    try {
-      const res = await apiRequest(
-        "/api/study/lab",
-        { method: "POST", body: JSON.stringify({ topic_id: state.selectedTopicId }) },
-        "Montando missões práticas do Laboratório Guiado..."
-      );
-      renderGuidedLab(res.lab, res.completed_lab_steps);
-      applyDashboard(res.dashboard);
-    } catch (err) {
-      showToast("Falha ao montar laboratório", escapeHtml(err.message), "error");
+  document.getElementById("btn-regenerate-lesson").onclick = () => {
+    if (state.currentStyle) {
+      loadTopicExplanation(state.currentStyle, true);
     }
   };
+
+  // Guided Lab & Regeneration
+  document.getElementById("btn-generate-lab").onclick = () => loadTopicGuidedLab(false);
+  document.getElementById("btn-regenerate-lab").onclick = () => loadTopicGuidedLab(true);
 
   // Active Recall: Generate Question
   document.getElementById("btn-start-recall").onclick = async () => {

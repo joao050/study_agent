@@ -63,14 +63,14 @@ study-agent/
 | Chamadas unificadas de LLM (Prompt/JSON) | `study_agent/core/llm_client.py` (`LLMClient`, `LLMConnectionError`, `LLMAuthenticationError`) |
 | Perguntas de diagnóstico & cálculo de nível | `study_agent/core/diagnostician.py` |
 | Montagem da árvore de estudos & tópicos | `study_agent/core/curriculum_gen.py` |
-| Explicações didáticas, laboratório & debug | `study_agent/core/teacher.py` (`explain_topic`, `generate_guided_lab`, `debug_error`) |
+| Explicações didáticas, laboratório & debug | `study_agent/core/teacher.py` (`explain_topic` com *Context Chaining*, `generate_guided_lab`, `debug_error`) |
 | Testes de absorção & cálculo de pontuação | `study_agent/core/evaluator.py` (`Evaluator`, histórico `RecallRecord` e agendamento inicial SRS) |
 | Exportação de Resumos & Flashcards Anki | `study_agent/core/exporter.py` (`StudyExporter`, `AnkiCard`, `ExportResult`) |
 | Gamificação, XP, Streaks, Metas & Badges | `study_agent/core/gamification.py` (`GamificationEngine`, `BADGE_CATALOG`, `GoalStatus`, `LevelProgress`), `study_agent/models/student.py`, `study_agent/models/curriculum.py` |
 | Repetição Espaçada SRS / SM-2 | `study_agent/core/srs.py` (`SpacedRepetitionEngine`, `SRSReviewResult`, `SRSQueueSummary`), `study_agent/models/curriculum.py` |
-| Servidor & Dashboard Web Integrado | `study_agent/web/app.py` (`create_app`, `build_interactive_mermaid`), `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `study_agent/web/static/styles.css` |
+| Servidor & Dashboard Web Integrado | `study_agent/web/app.py` (`create_app`, `build_interactive_mermaid`, cache e `force_regenerate`), `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `study_agent/web/static/styles.css` |
 | Schemas do Aluno & Objetivos | `study_agent/models/student.py` |
-| Schemas da Trilha, Laboratório & Debug | `study_agent/models/curriculum.py` (`Curriculum`, `Topic`, `GuidedLab`, `LabMission`, `ErrorDebugResolution`) |
+| Schemas da Trilha, Cache, Lab & Debug | `study_agent/models/curriculum.py` (`Curriculum`, `Topic.record_explanation`, `Topic.record_guided_lab`, `GuidedLab`, `LabMission`, `ErrorDebugResolution`) |
 | Salvar/Recuperar progresso em disco | `study_agent/storage/session_store.py` |
 
 ## 4. Arquivos Sensíveis / Proibidos para Leitura Automática

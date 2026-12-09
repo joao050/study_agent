@@ -207,3 +207,43 @@ def test_legacy_json_retrocompatibility_for_gamification_fields():
     assert curr.topics[0].interval_days == 0
     assert curr.topics[0].srs_repetitions == 0
     assert curr.topics[0].next_review_at is None
+
+
+def test_topic_caches_explanations_and_guided_lab_preserving_visit_order_and_legacy_json():
+    """Garante cache por método/lab, ordem cronológica sem duplicatas em studied_styles e retrocompatibilidade JSON."""
+    legacy_curr_json = (
+        '{"id": "c_old", "student_id": "old_1", "subject": "Python", '
+        '"overview": "Base", "topics": [{"id": "t1", "title": "Intro", "description": "Desc"}]}'
+    )
+    legacy_topic = Curriculum.model_validate_json(legacy_curr_json).topics[0]
+    assert legacy_topic.cached_explanations == {}
+    assert legacy_topic.studied_styles == []
+    assert legacy_topic.cached_guided_lab is None
+
+    topic = Topic(id="t_cache", title="Decorators", description="Funções de alta ordem")
+    topic.record_explanation(ExplanationStyle.FEYNMAN, "Analogia de embalagem de presente.")
+    topic.record_explanation(ExplanationStyle.TECHNICAL, "Closures e descritores de função.")
+
+    lab = GuidedLab(
+        topic_id="t_cache",
+        intro_brief="Criando um decorator de log.",
+        missions=[
+            LabMission(
+                step_number=1,
+                title="Criar wrapper",
+                instruction="Escreva a função interna",
+                command_or_code="def log(fn): ...",
+                expected_outcome="Função decorada executa",
+            )
+        ],
+    )
+    topic.record_guided_lab(lab)
+
+    # Regenerar um método já estudado atualiza o cache sem duplicar na ordem de visita
+    topic.record_explanation(ExplanationStyle.FEYNMAN, "Nova analogia com filtro de café.")
+
+    assert topic.cached_explanations["feynman"] == "Nova analogia com filtro de café."
+    assert topic.cached_explanations["technical"] == "Closures e descritores de função."
+    assert topic.cached_guided_lab is not None
+    assert topic.cached_guided_lab.intro_brief == "Criando um decorator de log."
+    assert topic.studied_styles == ["feynman", "technical", "guided_lab"]

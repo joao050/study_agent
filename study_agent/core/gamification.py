@@ -59,6 +59,18 @@ class GoalStatus(BaseModel):
     status_label: str = "Sem prazo definido"
 
 
+class DepthBonusStatus(BaseModel):
+    """Estado do pote acumulativo de XP multi-método (4 pilares) de um tópico."""
+
+    completed_pillars: List[str] = Field(default_factory=list)
+    completed_pillars_count: int = 0
+    remaining_pillars: List[str] = Field(default_factory=list)
+    total_tier_bonus_xp: int = 0
+    rewarded_bonus_xp: int = 0
+    pending_bonus_xp: int = 0
+    next_pillar_bonus_delta: int = 0
+
+
 class GamificationEvent(BaseModel):
     """Resumo das recompensas e evoluções disparadas por uma ação do estudante."""
 
@@ -146,6 +158,13 @@ BADGE_CATALOG: Tuple[BadgeDefinition, ...] = (
         icon="🐛",
         category=BadgeCategory.PRACTICE,
     ),
+    BadgeDefinition(
+        id="aprendiz_360",
+        title="Aprendiz 360°",
+        description="Dominou um tópico completando o ciclo dos 4 métodos (Feynman, Técnico, Prático e Laboratório).",
+        icon="🌐",
+        category=BadgeCategory.PRACTICE,
+    ),
     # 4. Sequência (Streaks)
     BadgeDefinition(
         id="faisca_inicial",
@@ -224,6 +243,15 @@ class GamificationEngine:
     XP_TOPIC_FIRST_MASTERY: int = 100
     XP_EXCELLENCE_BONUS: int = 25
 
+    ALL_STUDY_PILLARS: Tuple[str, ...] = ("feynman", "technical", "practical", "guided_lab")
+    DEPTH_BONUS_BY_PILLARS: Dict[int, int] = {
+        0: 0,
+        1: 0,
+        2: 20,
+        3: 45,
+        4: 80,
+    }
+
     MASTERY_THRESHOLD: float = 70.0
     EXCELLENCE_THRESHOLD: float = 90.0
     IMPECCABLE_THRESHOLD: float = 95.0
@@ -258,6 +286,32 @@ class GamificationEngine:
         if dt.tzinfo is None:
             return dt.replace(tzinfo=timezone.utc)
         return dt.astimezone(timezone.utc)
+
+    @classmethod
+    def get_depth_bonus_status(cls, topic: Topic) -> DepthBonusStatus:
+        """Calcula os pilares concluídos, o XP acumulado no pote e o ganho incremental do próximo pilar."""
+        completed = topic.get_completed_study_pillars()
+        count = min(len(cls.ALL_STUDY_PILLARS), len(completed))
+        remaining = [p for p in cls.ALL_STUDY_PILLARS if p not in completed]
+        total_tier_xp = cls.DEPTH_BONUS_BY_PILLARS.get(count, cls.DEPTH_BONUS_BY_PILLARS[4])
+        rewarded = max(0, topic.rewarded_depth_bonus_xp)
+        pending = max(0, total_tier_xp - rewarded)
+
+        if count < len(cls.ALL_STUDY_PILLARS):
+            next_tier_xp = cls.DEPTH_BONUS_BY_PILLARS.get(count + 1, total_tier_xp)
+            next_delta = max(0, next_tier_xp - total_tier_xp)
+        else:
+            next_delta = 0
+
+        return DepthBonusStatus(
+            completed_pillars=completed,
+            completed_pillars_count=count,
+            remaining_pillars=remaining,
+            total_tier_bonus_xp=total_tier_xp,
+            rewarded_bonus_xp=rewarded,
+            pending_bonus_xp=pending,
+            next_pillar_bonus_delta=next_delta,
+        )
 
     @classmethod
     def calculate_level_progress(cls, xp: int) -> LevelProgress:
@@ -574,6 +628,9 @@ class GamificationEngine:
             if is_topic_mastered and topic.used_debug_assistant:
                 try_unlock("cacador_de_bugs")
 
+            if is_topic_mastered and len(topic.get_completed_study_pillars()) >= len(cls.ALL_STUDY_PILLARS):
+                try_unlock("aprendiz_360")
+
         # 4. Sequência (Streaks)
         best_streak = max(student.current_streak, student.longest_streak)
         if best_streak >= 3:
@@ -734,6 +791,17 @@ class GamificationEngine:
                 topic.excellence_xp_awarded = True
                 xp_gained += cls.XP_EXCELLENCE_BONUS
                 breakdown.append(f"+{cls.XP_EXCELLENCE_BONUS} XP (Bônus de Excelência >= 90%)")
+
+            is_passing_attempt = evaluation.is_passing or evaluation.score >= cls.MASTERY_THRESHOLD
+            if is_passing_attempt:
+                depth_status = cls.get_depth_bonus_status(topic)
+                if depth_status.pending_bonus_xp > 0:
+                    bonus_xp = depth_status.pending_bonus_xp
+                    topic.rewarded_depth_bonus_xp = depth_status.total_tier_bonus_xp
+                    xp_gained += bonus_xp
+                    breakdown.append(
+                        f"+{bonus_xp} XP (Bônus de Profundidade: {depth_status.completed_pillars_count}/4 métodos)"
+                    )
 
         student.xp += xp_gained
         streak_changed = cls.update_streak(student, reference_date=reference_date)

@@ -225,3 +225,28 @@ def test_debug_error_empty_output_raises_error(teacher: Teacher, sample_topic: T
             command_attempted="python app.py",
             error_output="   ",
         )
+
+
+def test_explain_topic_with_previous_explanations_uses_complementary_continuation_in_any_order(
+    teacher: Teacher,
+    mock_llm_client: MagicMock,
+    sample_topic: Topic,
+):
+    """Ao transitar entre métodos em qualquer ordem, o prompt evita reintrodução e referencia o conteúdo já estudado."""
+    mock_llm_client.generate.return_value = "Partindo do snippet prático, vejamos a intuição mental..."
+
+    # Ordem optativa do aluno: estudou PRÁTICO primeiro e depois pediu FEYNMAN
+    result = teacher.explain_topic(
+        sample_topic,
+        style=ExplanationStyle.FEYNMAN,
+        previous_explanations={
+            "practical": "Exemplo com asyncio.gather() buscando três APIs concorrentes.",
+        },
+    )
+
+    assert "intuição mental" in result
+    call_prompt = mock_llm_client.generate.call_args.kwargs["prompt"]
+    assert "asyncio.gather()" in call_prompt
+    assert "Gancho/Introdução: O que é e por que isso importa" not in call_prompt
+    assert "NÃO repita" in call_prompt
+    assert "Ponte de Continuidade" in call_prompt

@@ -2,7 +2,7 @@
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import List, Optional
+from typing import Dict, List, Optional
 from uuid import uuid4
 
 from pydantic import BaseModel, Field
@@ -185,6 +185,11 @@ class Topic(BaseModel):
         default=False,
         description="Indica se o bônus de excelência (+25 por nota >= 90%) já foi concedido",
     )
+    rewarded_depth_bonus_xp: int = Field(
+        default=0,
+        ge=0,
+        description="Total acumulado de XP bônus multi-método (4 pilares) já creditado neste tópico",
+    )
     easiness_factor: float = Field(
         default=2.5,
         ge=1.3,
@@ -209,6 +214,64 @@ class Topic(BaseModel):
         default_factory=list,
         description="Histórico de avaliações de Active Recall realizadas neste tópico",
     )
+    cached_explanations: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Cache persistente de aulas Markdown geradas por estilo pedagógico",
+    )
+    studied_styles: List[str] = Field(
+        default_factory=list,
+        description="Ordem cronológica sem duplicatas dos métodos pedagógicos visitados neste tópico",
+    )
+    cached_guided_lab: Optional[GuidedLab] = Field(
+        default=None,
+        description="Cache persistente do roteiro de Laboratório Guiado gerado para este tópico",
+    )
+
+    def _register_visited_style(self, style_key: str) -> None:
+        """Registra a visita ao método preservando a ordem cronológica sem duplicatas."""
+        if style_key not in self.studied_styles:
+            self.studied_styles.append(style_key)
+
+    def record_explanation(self, style: ExplanationStyle, content: str) -> None:
+        """Armazena ou atualiza a aula de um estilo pedagógico e registra sua visita."""
+        style_key = style.value if isinstance(style, ExplanationStyle) else str(style)
+        self.cached_explanations[style_key] = content
+        self._register_visited_style(style_key)
+
+    def record_guided_lab(self, lab: GuidedLab) -> None:
+        """Armazena ou atualiza o roteiro de Laboratório Guiado e registra sua visita."""
+        self.cached_guided_lab = lab
+        self._register_visited_style(ExplanationStyle.GUIDED_LAB.value)
+
+    def get_completed_study_pillars(self) -> List[str]:
+        """
+        Retorna os pilares de estudo efetivamente cumpridos neste tópico (até 4):
+        - Textuais ('feynman', 'technical', 'practical'): aula gerada/estudada;
+        - Prático ('guided_lab'): exige ao menos 1 missão prática concluída (anti-farming).
+        """
+        text_pillars = {
+            ExplanationStyle.FEYNMAN.value,
+            ExplanationStyle.TECHNICAL.value,
+            ExplanationStyle.PRACTICAL.value,
+        }
+        eligible = set()
+        for style_key in text_pillars:
+            if style_key in self.cached_explanations or style_key in self.studied_styles:
+                eligible.add(style_key)
+        if self.completed_lab_steps >= 1:
+            eligible.add(ExplanationStyle.GUIDED_LAB.value)
+
+        ordered: List[str] = [s for s in self.studied_styles if s in eligible]
+        canonical_order = (
+            ExplanationStyle.FEYNMAN.value,
+            ExplanationStyle.TECHNICAL.value,
+            ExplanationStyle.PRACTICAL.value,
+            ExplanationStyle.GUIDED_LAB.value,
+        )
+        for pillar in canonical_order:
+            if pillar in eligible and pillar not in ordered:
+                ordered.append(pillar)
+        return ordered
 
 
 class Curriculum(BaseModel):

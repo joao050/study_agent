@@ -8,6 +8,7 @@ from study_agent.core.llm_client import LLMClient
 from study_agent.models.curriculum import (
     ActiveRecallEvaluation,
     ActiveRecallQuestion,
+    ExplanationStyle,
     Topic,
     TopicStatus,
 )
@@ -186,3 +187,29 @@ def test_update_topic_mastery_weighted_average(evaluator: Evaluator, sample_topi
     assert updated.mastery_score == 84.0
     assert updated.status == TopicStatus.MASTERED
     assert updated.review_count == 1
+
+
+def test_generate_active_recall_question_adapts_to_multiple_completed_study_pillars(
+    evaluator: Evaluator,
+    mock_llm_client: MagicMock,
+    sample_topic: Topic,
+):
+    """Quando o aluno aprofunda por múltiplos métodos, a questão de Active Recall exige conexão entre as perspectivas."""
+    sample_topic.record_explanation(ExplanationStyle.FEYNMAN, "Analogia do porteiro conferindo documentos.")
+    sample_topic.record_explanation(ExplanationStyle.TECHNICAL, "Validação com pydantic-core em Rust.")
+    sample_topic.record_explanation(ExplanationStyle.PRACTICAL, "class User(BaseModel): age: int")
+
+    mock_llm_client.generate_structured.return_value = ActiveRecallQuestion(
+        id="q_multi",
+        question="Conectando a analogia de validação com o motor em Rust, como o BaseModel age em runtime?",
+        expected_concepts=["Coerção", "Validação em runtime"],
+        hint="Una o porquê conceitual ao contrato prático.",
+    )
+
+    evaluator.generate_active_recall_question(sample_topic)
+
+    call_prompt = mock_llm_client.generate_structured.call_args.kwargs["prompt"]
+    assert "Feynman" in call_prompt
+    assert "Técnico" in call_prompt
+    assert "Prático" in call_prompt
+    assert "conecte" in call_prompt.lower()

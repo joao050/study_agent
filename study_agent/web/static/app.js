@@ -3,11 +3,19 @@
 const state = {
   dashboard: null,
   selectedTopicId: null,
+  currentStyle: null,
   currentExplanation: "",
   currentRecallQuestion: null,
   currentSrsTopicId: null,
   currentSrsQuestion: null,
   onboardingQuestions: [],
+};
+
+const STYLE_META = {
+  feynman: { baseLabel: "💡 Feynman", title: "💡 Método Feynman", actionLabel: "💡 Aprofundar com Feynman" },
+  technical: { baseLabel: "⚙️ Técnico", title: "⚙️ Método Técnico", actionLabel: "⚙️ Aprofundar no Técnico" },
+  practical: { baseLabel: "💻 Prático", title: "💻 Método Prático", actionLabel: "💻 Aprofundar no Prático" },
+  guided_lab: { baseLabel: "🧪 Lab Guiado", title: "🧪 Laboratório Guiado", actionLabel: "🧪 Praticar no Lab Guiado" },
 };
 
 const CATEGORY_LABELS = {
@@ -108,6 +116,7 @@ async function apiRequest(url, options = {}, loadingMessage = null) {
 }
 
 function switchTab(tabName) {
+  setProfilePopoverOpen(false);
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     const isActive = btn.dataset.tab === tabName;
     btn.classList.toggle("active", isActive);
@@ -142,6 +151,47 @@ async function renderMermaidDiagram(code) {
   }
 }
 
+function switchSupportTab(tabKey) {
+  const isDoubt = tabKey === "doubt";
+  const doubtTab = document.getElementById("btn-support-tab-doubt");
+  const debugTab = document.getElementById("btn-support-tab-debug");
+  const doubtPanel = document.getElementById("support-panel-doubt");
+  const debugPanel = document.getElementById("support-panel-debug");
+  if (!doubtTab || !debugTab || !doubtPanel || !debugPanel) return;
+
+  doubtTab.setAttribute("aria-selected", isDoubt ? "true" : "false");
+  debugTab.setAttribute("aria-selected", isDoubt ? "false" : "true");
+
+  doubtTab.className = isDoubt
+    ? "support-tab-btn px-3 py-2 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40 transition flex items-center justify-center gap-1.5"
+    : "support-tab-btn px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1.5";
+
+  debugTab.className = !isDoubt
+    ? "support-tab-btn px-3 py-2 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-200 border border-rose-500/40 transition flex items-center justify-center gap-1.5"
+    : "support-tab-btn px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1.5";
+
+  doubtPanel.classList.toggle("hidden", !isDoubt);
+  debugPanel.classList.toggle("hidden", isDoubt);
+}
+
+function setProfilePopoverOpen(isOpen) {
+  const popover = document.getElementById("profile-popover");
+  const capsuleBtn = document.getElementById("btn-profile-capsule");
+  const chevron = document.getElementById("nav-capsule-chevron");
+  if (!popover || !capsuleBtn) return;
+  popover.classList.toggle("hidden", !isOpen);
+  capsuleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  if (chevron) chevron.classList.toggle("rotate-180", isOpen);
+}
+
+function openGoalModal() {
+  setProfilePopoverOpen(false);
+  const g = state.dashboard?.goal_status;
+  document.getElementById("goal-days-input").value = g?.target_days || 7;
+  document.getElementById("goal-label-input").value = g?.goal_label || "";
+  document.getElementById("modal-goal").classList.remove("hidden");
+}
+
 function applyDashboard(dash) {
   state.dashboard = dash;
 
@@ -150,6 +200,7 @@ function applyDashboard(dash) {
   const mainTabs = document.getElementById("main-tabs");
   const switcher = document.getElementById("student-switcher");
   const exportBtn = document.getElementById("btn-export");
+  const statusCluster = document.getElementById("nav-status-cluster");
 
   // Renderiza seletor de estudantes
   if (Array.isArray(dash.students) && dash.students.length > 0) {
@@ -169,6 +220,8 @@ function applyDashboard(dash) {
     root.classList.add("hidden");
     mainTabs.classList.add("hidden");
     exportBtn.classList.add("hidden");
+    if (statusCluster) statusCluster.classList.add("hidden");
+    setProfilePopoverOpen(false);
     return;
   }
 
@@ -176,45 +229,74 @@ function applyDashboard(dash) {
   root.classList.remove("hidden");
   mainTabs.classList.remove("hidden");
   exportBtn.classList.remove("hidden");
+  if (statusCluster) statusCluster.classList.remove("hidden");
 
   const { student, curriculum, level_progress: lvl, goal_status: goal, srs_summary: srs } = dash;
+  const xpPct = Math.min(100, lvl.progress_pct);
+  const streakDays = dash.effective_streak || 0;
+  const streakIcon = streakDays > 0 ? "🔥" : "🕯️";
 
-  // Hero 1: XP & Level
+  // Cápsula Compacta na Navbar
+  document.getElementById("nav-capsule-level").textContent = `⚡ Nv. ${lvl.level}`;
+  document.getElementById("nav-capsule-xp-bar").style.width = `${xpPct}%`;
+  document.getElementById("nav-capsule-streak").textContent = `${streakIcon} ${streakDays}d`;
+
+  // Popover Detalhado: XP & Level
   document.getElementById("hero-level-title").textContent = `Nv. ${lvl.level} • ${lvl.title}`;
   document.getElementById("hero-xp-numbers").textContent = `${lvl.current_xp} / ${lvl.next_level_xp} XP`;
   document.getElementById("hero-xp-pct").textContent = `${lvl.progress_pct}%`;
-  document.getElementById("hero-xp-bar").style.width = `${Math.min(100, lvl.progress_pct)}%`;
+  document.getElementById("hero-xp-bar").style.width = `${xpPct}%`;
   document.getElementById("hero-student-summary").textContent = `${student.name} • ${student.current_level} ➔ ${student.target_level}`;
 
-  // Hero 2: Streak
-  const streakDays = dash.effective_streak || 0;
+  // Popover Detalhado: Streak
   document.getElementById("hero-streak-days").textContent = `${streakDays} ${streakDays === 1 ? "dia" : "dias"}`;
   document.getElementById("hero-streak-best").textContent = `recorde: ${student.longest_streak}d`;
-  document.getElementById("hero-streak-flame").textContent = streakDays > 0 ? "🔥" : "🕯️";
+  document.getElementById("hero-streak-flame").textContent = streakIcon;
   document.getElementById("hero-streak-hint").textContent =
     streakDays > 0
       ? "Ofensiva ativa! Continue amanhã com estudo inédito ou revisão rápida."
       : "Sua chama aguarda o estudo ou revisão de hoje!";
 
-  // Hero 3: Goal & Track Progress
+  // Popover Detalhado + Pílula Mini: Meta & Progresso da Trilha
   document.getElementById("hero-goal-title").textContent = goal.has_goal ? goal.goal_label : "Sem prazo definido";
   document.getElementById("hero-goal-status").textContent = goal.status_label;
   document.getElementById("hero-track-pct").textContent = `${dash.overall_progress_pct}%`;
   document.getElementById("hero-track-bar").style.width = `${Math.min(100, dash.overall_progress_pct)}%`;
   document.getElementById("hero-goal-pace").textContent =
     goal.has_goal && goal.recommended_topics_per_day
-      ? `Ritmo sugerido: ~${goal.recommended_topics_per_day} tópico(s)/dia`
-      : `Trilha com ${curriculum.topics.length} tópicos mapeados`;
+      ? `Ritmo: ~${goal.recommended_topics_per_day} tóp./dia`
+      : `${curriculum.topics.length} tópicos mapeados`;
 
-  // Hero 4 & Nav Badge: SRS
+  const goalPillEl = document.getElementById("nav-goal-pill-text");
+  if (goal.has_goal) {
+    if (goal.is_completed) {
+      goalPillEl.textContent = "Meta • 100% ✅";
+    } else if (goal.is_overdue) {
+      goalPillEl.textContent = `Meta • ${dash.overall_progress_pct}% ⚠️`;
+    } else {
+      const daysLeft = goal.days_remaining ?? goal.target_days;
+      goalPillEl.textContent = `Meta • ${dash.overall_progress_pct}% (${daysLeft}d)`;
+    }
+  } else {
+    goalPillEl.textContent = `Meta • ${dash.overall_progress_pct}%`;
+  }
+
+  // Pílula Mini & Nav Badge: SRS
   const dueCount = srs.due_now_count || 0;
   const navSrsBadge = document.getElementById("nav-srs-badge");
   navSrsBadge.textContent = String(dueCount);
   navSrsBadge.classList.toggle("hidden", dueCount === 0);
 
-  document.getElementById("hero-srs-headline").textContent =
-    dueCount > 0 ? `${dueCount} pendente(s) agora` : srs.total_mastered > 0 ? "Memória em dia! ✅" : "Aguardando 1º domínio";
-  document.getElementById("hero-srs-sub").textContent = `🔒 Memória Blindada: ${Math.min(10, student.total_srs_reviews)}/10 revisões`;
+  const navSrsBtn = document.getElementById("btn-nav-srs");
+  const navSrsText = document.getElementById("nav-srs-pill-text");
+  navSrsText.textContent =
+    dueCount > 0 ? `SRS • ${dueCount}` : srs.total_mastered > 0 ? "SRS • Em dia" : "SRS • 0";
+  navSrsBtn.classList.toggle("border-amber-500/50", dueCount > 0);
+  navSrsBtn.classList.toggle("text-amber-200", dueCount > 0);
+  navSrsBtn.classList.toggle("border-slate-700/90", dueCount === 0);
+  navSrsBtn.classList.toggle("text-slate-200", dueCount === 0);
+
+  document.getElementById("hero-srs-sub").textContent = `🔒 ${Math.min(10, student.total_srs_reviews)}/10 revisões`;
 
   // Overview Tab
   document.getElementById("overview-subject-pill").textContent = curriculum.subject;
@@ -223,7 +305,13 @@ function applyDashboard(dash) {
   renderMermaidDiagram(dash.mermaid_code);
 
   // Study Tab Topic Selector
+  const prevSelected = state.selectedTopicId;
   populateStudyTopicSelector(curriculum.topics);
+  const currentTopic = getSelectedTopic();
+  updateStyleButtonsState(currentTopic);
+  if (prevSelected !== state.selectedTopicId || (!state.currentExplanation && currentTopic)) {
+    syncStudyWorkspaceForSelectedTopic();
+  }
 
   // SRS Tab
   renderSrsQueue(dash.due_topics, srs);
@@ -283,7 +371,10 @@ function renderTopicsList(topics) {
   container.querySelectorAll(".btn-open-topic").forEach((btn) => {
     btn.onclick = () => {
       state.selectedTopicId = btn.dataset.openTopic;
+      state.currentStyle = null;
+      state.currentExplanation = "";
       populateStudyTopicSelector(topics);
+      syncStudyWorkspaceForSelectedTopic();
       switchTab("study");
     };
   });
@@ -417,13 +508,333 @@ async function startSrsReviewItem(topicId) {
   }
 }
 
+function getSelectedTopic() {
+  return state.dashboard?.curriculum?.topics?.find((t) => t.id === state.selectedTopicId) || null;
+}
+
+function updateStyleButtonsState(topic) {
+  const cachedMap = topic?.cached_explanations || {};
+  document.querySelectorAll(".btn-explain").forEach((btn) => {
+    const style = btn.dataset.style;
+    const meta = STYLE_META[style];
+    if (!meta) return;
+    const isCached = Boolean(cachedMap[style]);
+    const isActive = state.currentStyle === style;
+    btn.textContent = isCached ? `${meta.baseLabel} ✓` : meta.baseLabel;
+    btn.classList.toggle("ring-2", isActive);
+    btn.classList.toggle("ring-white/60", isActive);
+  });
+
+  const labBtn = document.getElementById("btn-generate-lab");
+  if (labBtn) {
+    const hasLab = Boolean(topic?.cached_guided_lab);
+    labBtn.textContent = hasLab
+      ? "🧪 Laboratório Guiado ✓ (+15 XP/missão)"
+      : "🧪 Laboratório Guiado (+15 XP/missão)";
+  }
+}
+
+function renderLessonView(style, explanation, takeaways, fromCache, studiedStyles = []) {
+  state.currentStyle = style;
+  state.currentExplanation = explanation;
+
+  document.getElementById("lesson-placeholder").classList.add("hidden");
+  const headerEl = document.getElementById("lesson-header");
+  const badgeEl = document.getElementById("lesson-style-badge");
+  const pillEl = document.getElementById("lesson-cache-pill");
+
+  headerEl.classList.remove("hidden");
+  badgeEl.textContent = STYLE_META[style]?.title || style;
+
+  const textStyles = studiedStyles.filter((s) => s !== "guided_lab");
+  const styleOrderIdx = textStyles.indexOf(style);
+  if (fromCache) {
+    pillEl.textContent = "⚡ Aula fixa carregada instantaneamente";
+  } else if (styleOrderIdx > 0) {
+    pillEl.textContent = "🔗 Aula complementar (continuação sem repetição)";
+  } else {
+    pillEl.textContent = "✨ Roteiro salvo neste tópico";
+  }
+
+  const contentEl = document.getElementById("lesson-content");
+  contentEl.innerHTML = renderMarkdown(explanation);
+  contentEl.classList.remove("hidden");
+
+  const tkWrap = document.getElementById("lesson-takeaways");
+  const tkList = document.getElementById("lesson-takeaways-list");
+  if (Array.isArray(takeaways) && takeaways.length > 0) {
+    tkList.innerHTML = takeaways.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
+    tkWrap.classList.remove("hidden");
+  } else {
+    tkWrap.classList.add("hidden");
+  }
+
+  updateStyleButtonsState(getSelectedTopic());
+  renderDepthProgressionCard(getSelectedTopic());
+}
+
+function renderDepthProgressionCard(topic) {
+  const card = document.getElementById("depth-progression-card");
+  if (!card) return;
+
+  const hasAnyInteraction =
+    Boolean(topic) &&
+    (Object.keys(topic.cached_explanations || {}).length > 0 || Boolean(topic.cached_guided_lab));
+
+  if (!hasAnyInteraction) {
+    card.classList.add("hidden");
+    return;
+  }
+
+  const bonusMap = state.dashboard?.depth_bonus_by_topic || {};
+  const status = bonusMap[topic.id] || {
+    completed_pillars: [],
+    completed_pillars_count: 0,
+    remaining_pillars: ["feynman", "technical", "practical", "guided_lab"],
+    total_tier_bonus_xp: 0,
+    rewarded_bonus_xp: 0,
+    pending_bonus_xp: 0,
+    next_pillar_bonus_delta: 0,
+  };
+
+  const count = status.completed_pillars_count || 0;
+  const pendingXp = status.pending_bonus_xp || 0;
+  const nextDelta = status.next_pillar_bonus_delta || 0;
+  const remaining = status.remaining_pillars || [];
+
+  const badgeEl = document.getElementById("depth-pot-badge");
+  const subEl = document.getElementById("depth-pot-subtitle");
+  const actionsEl = document.getElementById("depth-next-actions");
+
+  if (pendingXp > 0) {
+    badgeEl.textContent = `⚡ Pote Acumulado: +${pendingXp} XP bônus (${count}/4 métodos)`;
+  } else if ((status.rewarded_bonus_xp || 0) >= 80) {
+    badgeEl.textContent = "🌐 Ciclo 360° Completo (+80 XP resgatados)";
+  } else {
+    badgeEl.textContent = `🌱 ${count}/4 métodos • Próximo adiciona +${nextDelta} XP ao pote`;
+  }
+
+  const labOpenedWithoutMission = Boolean(topic.cached_guided_lab) && (topic.completed_lab_steps || 0) === 0;
+  if (remaining.length === 0 && pendingXp > 0) {
+    subEl.textContent =
+      `Você concluiu todos os 4 pilares! Realize o Active Recall (>= 70%) para resgatar +${pendingXp} XP bônus e desbloquear a conquista 🌐 Aprendiz 360°.`;
+  } else if (remaining.length > 0) {
+    const labHint = labOpenedWithoutMission
+      ? " (Valide ao menos 1 missão no Laboratório acima para contar o pilar prático no combo!)"
+      : "";
+    subEl.textContent =
+      `Escolha continuar de onde parou em outro método (sem repetição de conteúdo!) para acumular até +80 XP bônus, ou siga direto para o Active Recall.${labHint}`;
+  } else {
+    subEl.textContent = "Ciclo completo de estudo concluído e recompensas multi-método já resgatadas neste tópico!";
+  }
+
+  const deltaLabel = nextDelta > 0 ? ` (+${nextDelta} XP)` : "";
+  const nextButtonsHtml = remaining
+    .map((pillar) => {
+      const label = STYLE_META[pillar]?.actionLabel || pillar;
+      return `
+        <button data-next-pillar="${escapeHtml(pillar)}" class="btn-next-pillar px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-950/90 hover:bg-slate-800 text-emerald-300 border border-emerald-500/35 transition">
+          ${escapeHtml(label)}${escapeHtml(deltaLabel)}
+        </button>
+      `;
+    })
+    .join("");
+
+  const recallCtaLabel =
+    pendingXp > 0
+      ? `🎯 Realizar Active Recall Agora (Destravar +${pendingXp} XP bônus)`
+      : "🎯 Realizar Active Recall Agora";
+
+  actionsEl.innerHTML = `
+    ${nextButtonsHtml}
+    <button id="btn-depth-go-recall" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white shadow transition">
+      ${escapeHtml(recallCtaLabel)}
+    </button>
+  `;
+
+  actionsEl.querySelectorAll(".btn-next-pillar").forEach((btn) => {
+    btn.onclick = () => {
+      const pillar = btn.dataset.nextPillar;
+      if (pillar === "guided_lab") {
+        loadTopicGuidedLab(false);
+      } else {
+        loadTopicExplanation(pillar, false);
+        document.getElementById("lesson-card").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+  });
+
+  const goRecallBtn = document.getElementById("btn-depth-go-recall");
+  if (goRecallBtn) {
+    goRecallBtn.onclick = () => {
+      document.getElementById("recall-section").scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("btn-start-recall").click();
+    };
+  }
+
+  card.classList.remove("hidden");
+}
+
+function syncStudyWorkspaceForSelectedTopic() {
+  const topic = getSelectedTopic();
+  document.getElementById("recall-box").classList.add("hidden");
+  document.getElementById("recall-result").classList.add("hidden");
+
+  if (!topic) return;
+
+  const cachedMap = topic.cached_explanations || {};
+  const textVisited = (topic.studied_styles || []).filter((s) => cachedMap[s]);
+  const preferredStyle =
+    (state.currentStyle && cachedMap[state.currentStyle] ? state.currentStyle : null) ||
+    textVisited[textVisited.length - 1] ||
+    Object.keys(cachedMap)[0] ||
+    null;
+
+  if (preferredStyle && cachedMap[preferredStyle]) {
+    renderLessonView(
+      preferredStyle,
+      cachedMap[preferredStyle],
+      topic.key_takeaways || [],
+      true,
+      topic.studied_styles || []
+    );
+  } else {
+    state.currentStyle = null;
+    state.currentExplanation = "";
+    document.getElementById("lesson-header").classList.add("hidden");
+    document.getElementById("lesson-content").classList.add("hidden");
+    document.getElementById("lesson-takeaways").classList.add("hidden");
+    document.getElementById("lesson-placeholder").classList.remove("hidden");
+  }
+
+  if (topic.cached_guided_lab) {
+    renderGuidedLab(topic.cached_guided_lab, topic.completed_lab_steps || 0);
+  } else {
+    document.getElementById("lab-container").classList.add("hidden");
+  }
+
+  updateStyleButtonsState(topic);
+  renderDepthProgressionCard(topic);
+}
+
+async function loadTopicExplanation(style, forceRegenerate = false) {
+  if (!state.selectedTopicId || !style) return;
+  const topic = getSelectedTopic();
+  const cachedText = topic?.cached_explanations?.[style];
+
+  if (!forceRegenerate && cachedText) {
+    renderLessonView(
+      style,
+      cachedText,
+      topic.key_takeaways || [],
+      true,
+      topic.studied_styles || []
+    );
+    return;
+  }
+
+  try {
+    const res = await apiRequest(
+      "/api/study/explain",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          topic_id: state.selectedTopicId,
+          style,
+          force_regenerate: forceRegenerate,
+        }),
+      },
+      forceRegenerate
+        ? "Regenerando explicação deste método com o Professor..."
+        : "O Professor está preparando sua aula personalizada..."
+    );
+    applyDashboard(res.dashboard);
+    renderLessonView(
+      style,
+      res.explanation,
+      res.key_takeaways,
+      Boolean(res.from_cache),
+      res.studied_styles || []
+    );
+    if (forceRegenerate) {
+      showToast("Explicação Regenerada 🔄", "Novo roteiro salvo para este método.", "info");
+    }
+  } catch (err) {
+    showToast("Falha ao gerar explicação", escapeHtml(err.message), "error");
+  }
+}
+
+async function loadTopicGuidedLab(forceRegenerate = false) {
+  if (!state.selectedTopicId) return;
+  const topic = getSelectedTopic();
+
+  if (!forceRegenerate && topic?.cached_guided_lab) {
+    renderGuidedLab(topic.cached_guided_lab, topic.completed_lab_steps || 0);
+    document.getElementById("lab-container").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    return;
+  }
+
+  try {
+    const res = await apiRequest(
+      "/api/study/lab",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          topic_id: state.selectedTopicId,
+          force_regenerate: forceRegenerate,
+        }),
+      },
+      forceRegenerate
+        ? "Regenerando missões práticas do Laboratório Guiado..."
+        : "Montando missões práticas do Laboratório Guiado..."
+    );
+    applyDashboard(res.dashboard);
+    renderGuidedLab(res.lab, res.completed_lab_steps);
+    renderDepthProgressionCard(getSelectedTopic());
+    if (forceRegenerate) {
+      showToast("Laboratório Regenerado 🔄", "Novas missões salvas neste tópico.", "info");
+    }
+  } catch (err) {
+    showToast("Falha ao montar laboratório", escapeHtml(err.message), "error");
+  }
+}
+
 function bindEvents() {
   // Tabs
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
-  document.getElementById("btn-hero-srs").onclick = () => switchTab("srs");
+  // Cápsula de Perfil Expansível (clique, Escape e clique externo)
+  document.getElementById("btn-profile-capsule").onclick = () => {
+    const popover = document.getElementById("profile-popover");
+    setProfilePopoverOpen(popover.classList.contains("hidden"));
+  };
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      setProfilePopoverOpen(false);
+    }
+  });
+
+  document.addEventListener("click", (ev) => {
+    const wrapper = document.getElementById("profile-capsule-wrapper");
+    if (wrapper && ev.target && !wrapper.contains(ev.target)) {
+      setProfilePopoverOpen(false);
+    }
+  });
+
+  // Pílulas Mini da Navbar (Meta & SRS)
+  document.getElementById("btn-nav-goal").onclick = openGoalModal;
+  document.getElementById("btn-nav-srs").onclick = () => {
+    setProfilePopoverOpen(false);
+    switchTab("srs");
+  };
+
+  // Estação Lateral Sticky: Mini-Abas (💬 Dúvidas | 🔧 Debug)
+  document.querySelectorAll(".support-tab-btn").forEach((btn) => {
+    btn.onclick = () => switchSupportTab(btn.dataset.supportTab);
+  });
 
   // Student Switcher
   document.getElementById("student-switcher").onchange = async (ev) => {
@@ -443,63 +854,29 @@ function bindEvents() {
   // Study Topic Change
   document.getElementById("study-topic-select").onchange = (ev) => {
     state.selectedTopicId = ev.target.value;
-    const topic = state.dashboard?.curriculum?.topics?.find((t) => t.id === state.selectedTopicId);
+    state.currentStyle = null;
+    state.currentExplanation = "";
+    const topic = getSelectedTopic();
     if (topic) {
       document.getElementById("study-topic-desc").textContent = topic.description;
     }
-    document.getElementById("recall-box").classList.add("hidden");
-    document.getElementById("recall-result").classList.add("hidden");
+    syncStudyWorkspaceForSelectedTopic();
   };
 
-  // Explain Styles
+  // Explain Styles & Regeneration
   document.querySelectorAll(".btn-explain").forEach((btn) => {
-    btn.onclick = async () => {
-      if (!state.selectedTopicId) return;
-      try {
-        const res = await apiRequest(
-          "/api/study/explain",
-          {
-            method: "POST",
-            body: JSON.stringify({ topic_id: state.selectedTopicId, style: btn.dataset.style }),
-          },
-          "O Professor está preparando sua aula personalizada..."
-        );
-        state.currentExplanation = res.explanation;
-        document.getElementById("lesson-placeholder").classList.add("hidden");
-        const contentEl = document.getElementById("lesson-content");
-        contentEl.innerHTML = renderMarkdown(res.explanation);
-        contentEl.classList.remove("hidden");
-
-        const tkWrap = document.getElementById("lesson-takeaways");
-        const tkList = document.getElementById("lesson-takeaways-list");
-        if (Array.isArray(res.key_takeaways) && res.key_takeaways.length > 0) {
-          tkList.innerHTML = res.key_takeaways.map((item) => `<li>${escapeHtml(item)}</li>`).join("");
-          tkWrap.classList.remove("hidden");
-        } else {
-          tkWrap.classList.add("hidden");
-        }
-        applyDashboard(res.dashboard);
-      } catch (err) {
-        showToast("Falha ao gerar explicação", escapeHtml(err.message), "error");
-      }
-    };
+    btn.onclick = () => loadTopicExplanation(btn.dataset.style, false);
   });
 
-  // Guided Lab
-  document.getElementById("btn-generate-lab").onclick = async () => {
-    if (!state.selectedTopicId) return;
-    try {
-      const res = await apiRequest(
-        "/api/study/lab",
-        { method: "POST", body: JSON.stringify({ topic_id: state.selectedTopicId }) },
-        "Montando missões práticas do Laboratório Guiado..."
-      );
-      renderGuidedLab(res.lab, res.completed_lab_steps);
-      applyDashboard(res.dashboard);
-    } catch (err) {
-      showToast("Falha ao montar laboratório", escapeHtml(err.message), "error");
+  document.getElementById("btn-regenerate-lesson").onclick = () => {
+    if (state.currentStyle) {
+      loadTopicExplanation(state.currentStyle, true);
     }
   };
+
+  // Guided Lab & Regeneration
+  document.getElementById("btn-generate-lab").onclick = () => loadTopicGuidedLab(false);
+  document.getElementById("btn-regenerate-lab").onclick = () => loadTopicGuidedLab(true);
 
   // Active Recall: Generate Question
   document.getElementById("btn-start-recall").onclick = async () => {
@@ -558,6 +935,7 @@ function bindEvents() {
       `;
       box.classList.remove("hidden");
       applyDashboard(res.dashboard);
+      renderDepthProgressionCard(getSelectedTopic());
       celebrateGamificationEvent(res.event);
     } catch (err) {
       showToast("Erro na avaliação", escapeHtml(err.message), "error");
@@ -666,6 +1044,7 @@ function bindEvents() {
       `;
       box.classList.remove("hidden");
       applyDashboard(res.dashboard);
+      renderDepthProgressionCard(getSelectedTopic());
       celebrateGamificationEvent(res.event);
     } catch (err) {
       showToast("Erro na revisão SRS", escapeHtml(err.message), "error");
@@ -674,12 +1053,7 @@ function bindEvents() {
 
   // Goal Modal
   const goalModal = document.getElementById("modal-goal");
-  document.getElementById("btn-edit-goal").onclick = () => {
-    const g = state.dashboard?.goal_status;
-    document.getElementById("goal-days-input").value = g?.target_days || 7;
-    document.getElementById("goal-label-input").value = g?.goal_label || "";
-    goalModal.classList.remove("hidden");
-  };
+  document.getElementById("btn-edit-goal").onclick = openGoalModal;
   document.getElementById("btn-close-goal-modal").onclick = () => goalModal.classList.add("hidden");
   document.getElementById("btn-cancel-goal").onclick = () => goalModal.classList.add("hidden");
 
@@ -820,6 +1194,7 @@ function bindEvents() {
       );
       onbModal.classList.add("hidden");
       applyDashboard(res.dashboard);
+      renderDepthProgressionCard(getSelectedTopic());
       celebrateGamificationEvent(res.event);
       showToast(
         `Nível Identificado: ${res.report.assessed_level.toUpperCase()}`,
@@ -890,6 +1265,7 @@ function renderGuidedLab(lab, completedSteps) {
         );
         renderGuidedLab(lab, res.completed_lab_steps);
         applyDashboard(res.dashboard);
+        renderDepthProgressionCard(getSelectedTopic());
         celebrateGamificationEvent(res.event);
       } catch (err) {
         showToast("Erro ao validar missão", escapeHtml(err.message), "error");

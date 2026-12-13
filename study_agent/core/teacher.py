@@ -1,7 +1,7 @@
 """Módulo Teacher: explicações didáticas, laboratório guiado e assistente de debugging."""
 
 import platform
-from typing import List, Optional
+from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 from study_agent.core.llm_client import LLMClient
@@ -69,6 +69,13 @@ class Teacher:
         ),
     }
 
+    STYLE_LABELS = {
+        ExplanationStyle.FEYNMAN.value: "Feynman (Intuição e Analogias)",
+        ExplanationStyle.TECHNICAL.value: "Técnico (Arquitetura e Rigor Formal)",
+        ExplanationStyle.PRACTICAL.value: "Prático (Código e Casos Reais)",
+        ExplanationStyle.GUIDED_LAB.value: "Laboratório Guiado (Missões Práticas)",
+    }
+
     def __init__(self, llm_client: Optional[LLMClient] = None) -> None:
         self.llm_client = llm_client or LLMClient()
 
@@ -77,8 +84,9 @@ class Teacher:
         topic: Topic,
         style: ExplanationStyle = ExplanationStyle.FEYNMAN,
         student_context: Optional[str] = None,
+        previous_explanations: Optional[Dict[str, str]] = None,
     ) -> str:
-        """Gera uma aula/explicação completa e formatada em Markdown sobre o tópico."""
+        """Gera uma aula/explicação completa ou complementar formatada em Markdown sobre o tópico."""
         if not topic.title or not topic.title.strip():
             raise ValueError("O tópico precisa ter um título válido para ser explicado.")
 
@@ -100,16 +108,46 @@ class Teacher:
         if student_context:
             prompt_lines.append(f"Contexto do estudante: {student_context}")
 
-        prompt_lines.extend(
-            [
-                f"\nDiretriz de estilo pedagógico ({style.value.upper()}):\n{style_instruction}",
-                "\nEstrutura esperada da explicação (use Markdown elegante):\n"
-                "1. **Gancho/Introdução:** O que é e por que isso importa.\n"
-                "2. **Desenvolvimento Principal:** Explicação clara do conceito com base no estilo escolhido.\n"
-                "3. **Exemplo Ilustrativo:** Analogia ou snippet prático de código.\n"
-                "4. **Resumo Rápido:** 2 ou 3 frases fechando a ideia.",
-            ]
-        )
+        prior_entries = [
+            (prev_style, prev_text.strip())
+            for prev_style, prev_text in (previous_explanations or {}).items()
+            if prev_style != style.value and prev_text and prev_text.strip()
+        ]
+
+        if not prior_entries:
+            prompt_lines.extend(
+                [
+                    f"\nDiretriz de estilo pedagógico ({style.value.upper()}):\n{style_instruction}",
+                    "\nEstrutura esperada da explicação (use Markdown elegante):\n"
+                    "1. **Gancho/Introdução:** O que é e por que isso importa.\n"
+                    "2. **Desenvolvimento Principal:** Explicação clara do conceito com base no estilo escolhido.\n"
+                    "3. **Exemplo Ilustrativo:** Analogia ou snippet prático de código.\n"
+                    "4. **Resumo Rápido:** 2 ou 3 frases fechando a ideia.",
+                ]
+            )
+        else:
+            prior_blocks = []
+            for prev_style, prev_text in prior_entries:
+                label = self.STYLE_LABELS.get(prev_style, prev_style)
+                excerpt = prev_text[:1400] + ("..." if len(prev_text) > 1400 else "")
+                prior_blocks.append(f"--- [{label}] ---\n{excerpt}")
+
+            prompt_lines.extend(
+                [
+                    "\nHistórico de métodos JÁ estudados pelo aluno neste mesmo tópico:\n"
+                    + "\n\n".join(prior_blocks),
+                    f"\nNova diretriz de estilo pedagógico complementar ({style.value.upper()}):\n{style_instruction}",
+                    "\nREGRA DE CONTINUIDADE COMPLEMENTAR (OBRIGATÓRIA):\n"
+                    "- O estudante JÁ estudou as abordagens anteriores acima; os métodos devem se auto-complementar.\n"
+                    "- NÃO repita introduções genéricas, definições básicas de 'o que é' ou exemplos/analogias já apresentados.\n"
+                    "- Continue exatamente de onde o raciocínio anterior parou, agregando apenas a perspectiva inédita deste método.\n"
+                    "\nEstrutura esperada da explicação complementar (use Markdown elegante):\n"
+                    "1. **Ponte de Continuidade:** 1 a 2 frases conectando o que já foi visto no(s) método(s) anterior(es) com esta nova lente.\n"
+                    "2. **Aprofundamento Complementar:** Desenvolvimento exclusivo deste estilo sem redundância com o histórico.\n"
+                    "3. **Demonstração Inédita:** Novo ângulo prático, formal ou intuitivo que expanda o entendimento.\n"
+                    "4. **Síntese Integradora:** 2 frases conectando esta camada ao todo.",
+                ]
+            )
 
         system_prompt = (
             "Você é um tutor de excelência pedagógica, paciente, didático e inspirador. "

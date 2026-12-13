@@ -1,14 +1,14 @@
 # PROJECT_TASKS.md — Registro Vivo de Tarefas (AI Study Agent)
 
 ## 1. Fase Atual
-- **Fase:** Fase 4 em Execução 🛠️ — Fluidez Multi-Método, Combo de Profundidade & Interface Web *Clean* 🚀
+- **Fase:** Fase 4 Concluída ✅ — Fluidez Multi-Método, Combo de Profundidade & Interface Web *Clean* 🚀
 - **Objetivo:** Aprimorar a experiência pedagógica e visual da Interface Web com encadeamento sem repetição entre métodos de ensino, cache instantâneo com opção de regeneração, pote de XP acumulativo integrando os 4 pilares e redesign *clean* com revelação progressiva.
 
 ## 2. Em Andamento
-- Nenhuma tarefa em código aberto no momento (`#TASK-17` concluída; próxima da fila: `#TASK-18`).
+- Nenhuma tarefa em código aberto no momento (Fase 4 concluída com `#TASK-16`, `#TASK-17` e `#TASK-18`).
 
 ## 3. Planejadas (Backlog Oficial — Fase 4)
-- [ ] `#TASK-18` | Redesign *clean* da Interface Web: substituição dos 4 cards grandes do topo por cápsula de Perfil expansível + pílulas mini clicáveis (`🎯 Meta` e `🔄 SRS`) na navbar, e Estação Lateral `sticky` unificada com mini-abas (`💬 Dúvidas` | `🔧 Debug`).
+- Todas as tarefas planejadas da Fase 4 foram concluídas! 🎉
 
 ---
 
@@ -18,6 +18,7 @@
 ---
 
 ## 5. Concluídas
+- [x] `#TASK-18` | 13/12/2026 | Redesign *clean* da Interface Web com revelação progressiva (cápsula de Perfil expansível + popover detalhado + pílulas mini clicáveis `🎯 Meta` e `🔄 SRS` na navbar, removendo os 4 cards grandes do topo) e Estação Lateral `sticky` unificada na Sala de Estudo com mini-abas (`💬 Dúvidas` | `🔧 Debug`) e testes estruturais/interativos | `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `study_agent/web/static/styles.css`, `tests/test_web.py`
 - [x] `#TASK-17` | 09/12/2026 | Pote de XP acumulativo multi-método (4 pilares: Feynman, Técnico, Prático e Lab com missão concluída; até +80 XP incremental no Active Recall), conquista *Aprendiz 360°* (18 badges), questão de Active Recall integradora e barra pós-aula na SPA com testes | `study_agent/models/curriculum.py`, `study_agent/core/gamification.py`, `study_agent/core/evaluator.py`, `study_agent/core/__init__.py`, `study_agent/web/app.py`, `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `tests/test_gamification.py`, `tests/test_evaluator.py`, `tests/test_web.py`
 - [x] `#TASK-16` | 09/12/2026 | Cache pedagógico persistente por estilo e laboratório em `Topic` (`cached_explanations`, `studied_styles`, `cached_guided_lab`), *Context Chaining* auto-complementar sem repetição no `Teacher.explain_topic()` e regeneração seletiva (`force_regenerate` + botão `🔄 Regenerar explicação`) na API/SPA com testes | `study_agent/models/curriculum.py`, `study_agent/core/teacher.py`, `study_agent/web/app.py`, `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `tests/test_models.py`, `tests/test_teacher.py`, `tests/test_web.py`
 - [x] `#TASK-14` | 27/11/2026 | Interface Gráfica / Web Studio Integrado em FastAPI + Uvicorn + SPA moderna (`index.html`, `app.js`, `styles.css` com Tailwind, Marked e Mermaid.js), comando CLI `web`, compartilhamento direto do `SessionStore` e testes de integração | `study_agent/web/__init__.py`, `study_agent/web/app.py`, `study_agent/web/templates/index.html`, `study_agent/web/static/app.js`, `study_agent/web/static/styles.css`, `study_agent/cli.py`, `requirements.txt`, `pyproject.toml`, `README.md`, `tests/test_web.py`, `tests/test_cli.py`
@@ -58,3 +59,4 @@
 - **Decisão 19 (25/11/2026):** Sequência de engenharia da Fase 3 definida como "Motores Primeiro, Vitrine Depois" (`#TASK-13` Gamificação ➔ `#TASK-15` SRS ➔ `#TASK-14` Interface Web), garantindo que regras de XP, metas, conquistas e fila de repetição espaçada estejam consolidadas e testadas no `core/` antes da construção do Dashboard Web.
 - **Decisão 20 (09/12/2026):** Cache pedagógico persistente por tópico (`cached_explanations`, `studied_styles` ordenado sem duplicatas e `cached_guided_lab`) combinado a *Context Chaining* em `Teacher.explain_topic()`: a 1ª lente introduz o tópico e as seguintes constroem pontes diretas sem reintroduzir conceitos básicos, enquanto revisitas retornam em `0ms` sem custo de API (com opção explícita de `force_regenerate`).
 - **Decisão 21 (09/12/2026):** Pote acumulativo de XP multi-método integrando os 4 pilares (`feynman`, `technical`, `practical` e `guided_lab` condicionado a `completed_lab_steps >= 1`) com escala `0 / +20 / +45 / +80 XP`, rastreamento incremental anti-farming (`rewarded_depth_bonus_xp`), destravamento mediante aprovação no *Active Recall* (`>= 70%`), questão avaliativa integradora e 18ª conquista `aprendiz_360`.
+- **Decisão 22 (13/12/2026):** Redesign *clean* da SPA Web (`#TASK-18`) orientado a *Revelação Progressiva* (*Progressive Disclosure*): remoção dos 4 cards fixos do topo em favor de controles compactos na `<header>` (cápsula de perfil expansível com ARIA/fechamento por `Escape` e clique externo + pílulas de ação direta `🎯 Meta` e `🔄 SRS`) e consolidação dos dois painéis laterais da Sala de Estudo em uma única Estação de Apoio `lg:sticky` com `tablist` (`💬 Dúvidas` ativa por padrão | `🔧 Debug`).

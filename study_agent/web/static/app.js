@@ -116,6 +116,7 @@ async function apiRequest(url, options = {}, loadingMessage = null) {
 }
 
 function switchTab(tabName) {
+  setProfilePopoverOpen(false);
   document.querySelectorAll(".tab-btn").forEach((btn) => {
     const isActive = btn.dataset.tab === tabName;
     btn.classList.toggle("active", isActive);
@@ -150,6 +151,47 @@ async function renderMermaidDiagram(code) {
   }
 }
 
+function switchSupportTab(tabKey) {
+  const isDoubt = tabKey === "doubt";
+  const doubtTab = document.getElementById("btn-support-tab-doubt");
+  const debugTab = document.getElementById("btn-support-tab-debug");
+  const doubtPanel = document.getElementById("support-panel-doubt");
+  const debugPanel = document.getElementById("support-panel-debug");
+  if (!doubtTab || !debugTab || !doubtPanel || !debugPanel) return;
+
+  doubtTab.setAttribute("aria-selected", isDoubt ? "true" : "false");
+  debugTab.setAttribute("aria-selected", isDoubt ? "false" : "true");
+
+  doubtTab.className = isDoubt
+    ? "support-tab-btn px-3 py-2 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40 transition flex items-center justify-center gap-1.5"
+    : "support-tab-btn px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1.5";
+
+  debugTab.className = !isDoubt
+    ? "support-tab-btn px-3 py-2 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-200 border border-rose-500/40 transition flex items-center justify-center gap-1.5"
+    : "support-tab-btn px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1.5";
+
+  doubtPanel.classList.toggle("hidden", !isDoubt);
+  debugPanel.classList.toggle("hidden", isDoubt);
+}
+
+function setProfilePopoverOpen(isOpen) {
+  const popover = document.getElementById("profile-popover");
+  const capsuleBtn = document.getElementById("btn-profile-capsule");
+  const chevron = document.getElementById("nav-capsule-chevron");
+  if (!popover || !capsuleBtn) return;
+  popover.classList.toggle("hidden", !isOpen);
+  capsuleBtn.setAttribute("aria-expanded", isOpen ? "true" : "false");
+  if (chevron) chevron.classList.toggle("rotate-180", isOpen);
+}
+
+function openGoalModal() {
+  setProfilePopoverOpen(false);
+  const g = state.dashboard?.goal_status;
+  document.getElementById("goal-days-input").value = g?.target_days || 7;
+  document.getElementById("goal-label-input").value = g?.goal_label || "";
+  document.getElementById("modal-goal").classList.remove("hidden");
+}
+
 function applyDashboard(dash) {
   state.dashboard = dash;
 
@@ -158,6 +200,7 @@ function applyDashboard(dash) {
   const mainTabs = document.getElementById("main-tabs");
   const switcher = document.getElementById("student-switcher");
   const exportBtn = document.getElementById("btn-export");
+  const statusCluster = document.getElementById("nav-status-cluster");
 
   // Renderiza seletor de estudantes
   if (Array.isArray(dash.students) && dash.students.length > 0) {
@@ -177,6 +220,8 @@ function applyDashboard(dash) {
     root.classList.add("hidden");
     mainTabs.classList.add("hidden");
     exportBtn.classList.add("hidden");
+    if (statusCluster) statusCluster.classList.add("hidden");
+    setProfilePopoverOpen(false);
     return;
   }
 
@@ -184,45 +229,74 @@ function applyDashboard(dash) {
   root.classList.remove("hidden");
   mainTabs.classList.remove("hidden");
   exportBtn.classList.remove("hidden");
+  if (statusCluster) statusCluster.classList.remove("hidden");
 
   const { student, curriculum, level_progress: lvl, goal_status: goal, srs_summary: srs } = dash;
+  const xpPct = Math.min(100, lvl.progress_pct);
+  const streakDays = dash.effective_streak || 0;
+  const streakIcon = streakDays > 0 ? "🔥" : "🕯️";
 
-  // Hero 1: XP & Level
+  // Cápsula Compacta na Navbar
+  document.getElementById("nav-capsule-level").textContent = `⚡ Nv. ${lvl.level}`;
+  document.getElementById("nav-capsule-xp-bar").style.width = `${xpPct}%`;
+  document.getElementById("nav-capsule-streak").textContent = `${streakIcon} ${streakDays}d`;
+
+  // Popover Detalhado: XP & Level
   document.getElementById("hero-level-title").textContent = `Nv. ${lvl.level} • ${lvl.title}`;
   document.getElementById("hero-xp-numbers").textContent = `${lvl.current_xp} / ${lvl.next_level_xp} XP`;
   document.getElementById("hero-xp-pct").textContent = `${lvl.progress_pct}%`;
-  document.getElementById("hero-xp-bar").style.width = `${Math.min(100, lvl.progress_pct)}%`;
+  document.getElementById("hero-xp-bar").style.width = `${xpPct}%`;
   document.getElementById("hero-student-summary").textContent = `${student.name} • ${student.current_level} ➔ ${student.target_level}`;
 
-  // Hero 2: Streak
-  const streakDays = dash.effective_streak || 0;
+  // Popover Detalhado: Streak
   document.getElementById("hero-streak-days").textContent = `${streakDays} ${streakDays === 1 ? "dia" : "dias"}`;
   document.getElementById("hero-streak-best").textContent = `recorde: ${student.longest_streak}d`;
-  document.getElementById("hero-streak-flame").textContent = streakDays > 0 ? "🔥" : "🕯️";
+  document.getElementById("hero-streak-flame").textContent = streakIcon;
   document.getElementById("hero-streak-hint").textContent =
     streakDays > 0
       ? "Ofensiva ativa! Continue amanhã com estudo inédito ou revisão rápida."
       : "Sua chama aguarda o estudo ou revisão de hoje!";
 
-  // Hero 3: Goal & Track Progress
+  // Popover Detalhado + Pílula Mini: Meta & Progresso da Trilha
   document.getElementById("hero-goal-title").textContent = goal.has_goal ? goal.goal_label : "Sem prazo definido";
   document.getElementById("hero-goal-status").textContent = goal.status_label;
   document.getElementById("hero-track-pct").textContent = `${dash.overall_progress_pct}%`;
   document.getElementById("hero-track-bar").style.width = `${Math.min(100, dash.overall_progress_pct)}%`;
   document.getElementById("hero-goal-pace").textContent =
     goal.has_goal && goal.recommended_topics_per_day
-      ? `Ritmo sugerido: ~${goal.recommended_topics_per_day} tópico(s)/dia`
-      : `Trilha com ${curriculum.topics.length} tópicos mapeados`;
+      ? `Ritmo: ~${goal.recommended_topics_per_day} tóp./dia`
+      : `${curriculum.topics.length} tópicos mapeados`;
 
-  // Hero 4 & Nav Badge: SRS
+  const goalPillEl = document.getElementById("nav-goal-pill-text");
+  if (goal.has_goal) {
+    if (goal.is_completed) {
+      goalPillEl.textContent = "Meta • 100% ✅";
+    } else if (goal.is_overdue) {
+      goalPillEl.textContent = `Meta • ${dash.overall_progress_pct}% ⚠️`;
+    } else {
+      const daysLeft = goal.days_remaining ?? goal.target_days;
+      goalPillEl.textContent = `Meta • ${dash.overall_progress_pct}% (${daysLeft}d)`;
+    }
+  } else {
+    goalPillEl.textContent = `Meta • ${dash.overall_progress_pct}%`;
+  }
+
+  // Pílula Mini & Nav Badge: SRS
   const dueCount = srs.due_now_count || 0;
   const navSrsBadge = document.getElementById("nav-srs-badge");
   navSrsBadge.textContent = String(dueCount);
   navSrsBadge.classList.toggle("hidden", dueCount === 0);
 
-  document.getElementById("hero-srs-headline").textContent =
-    dueCount > 0 ? `${dueCount} pendente(s) agora` : srs.total_mastered > 0 ? "Memória em dia! ✅" : "Aguardando 1º domínio";
-  document.getElementById("hero-srs-sub").textContent = `🔒 Memória Blindada: ${Math.min(10, student.total_srs_reviews)}/10 revisões`;
+  const navSrsBtn = document.getElementById("btn-nav-srs");
+  const navSrsText = document.getElementById("nav-srs-pill-text");
+  navSrsText.textContent =
+    dueCount > 0 ? `SRS • ${dueCount}` : srs.total_mastered > 0 ? "SRS • Em dia" : "SRS • 0";
+  navSrsBtn.classList.toggle("border-amber-500/50", dueCount > 0);
+  navSrsBtn.classList.toggle("text-amber-200", dueCount > 0);
+  navSrsBtn.classList.toggle("border-slate-700/90", dueCount === 0);
+  navSrsBtn.classList.toggle("text-slate-200", dueCount === 0);
+
+  document.getElementById("hero-srs-sub").textContent = `🔒 ${Math.min(10, student.total_srs_reviews)}/10 revisões`;
 
   // Overview Tab
   document.getElementById("overview-subject-pill").textContent = curriculum.subject;
@@ -731,7 +805,36 @@ function bindEvents() {
     btn.addEventListener("click", () => switchTab(btn.dataset.tab));
   });
 
-  document.getElementById("btn-hero-srs").onclick = () => switchTab("srs");
+  // Cápsula de Perfil Expansível (clique, Escape e clique externo)
+  document.getElementById("btn-profile-capsule").onclick = () => {
+    const popover = document.getElementById("profile-popover");
+    setProfilePopoverOpen(popover.classList.contains("hidden"));
+  };
+
+  document.addEventListener("keydown", (ev) => {
+    if (ev.key === "Escape") {
+      setProfilePopoverOpen(false);
+    }
+  });
+
+  document.addEventListener("click", (ev) => {
+    const wrapper = document.getElementById("profile-capsule-wrapper");
+    if (wrapper && ev.target && !wrapper.contains(ev.target)) {
+      setProfilePopoverOpen(false);
+    }
+  });
+
+  // Pílulas Mini da Navbar (Meta & SRS)
+  document.getElementById("btn-nav-goal").onclick = openGoalModal;
+  document.getElementById("btn-nav-srs").onclick = () => {
+    setProfilePopoverOpen(false);
+    switchTab("srs");
+  };
+
+  // Estação Lateral Sticky: Mini-Abas (💬 Dúvidas | 🔧 Debug)
+  document.querySelectorAll(".support-tab-btn").forEach((btn) => {
+    btn.onclick = () => switchSupportTab(btn.dataset.supportTab);
+  });
 
   // Student Switcher
   document.getElementById("student-switcher").onchange = async (ev) => {
@@ -950,12 +1053,7 @@ function bindEvents() {
 
   // Goal Modal
   const goalModal = document.getElementById("modal-goal");
-  document.getElementById("btn-edit-goal").onclick = () => {
-    const g = state.dashboard?.goal_status;
-    document.getElementById("goal-days-input").value = g?.target_days || 7;
-    document.getElementById("goal-label-input").value = g?.goal_label || "";
-    goalModal.classList.remove("hidden");
-  };
+  document.getElementById("btn-edit-goal").onclick = openGoalModal;
   document.getElementById("btn-close-goal-modal").onclick = () => goalModal.classList.add("hidden");
   document.getElementById("btn-cancel-goal").onclick = () => goalModal.classList.add("hidden");
 

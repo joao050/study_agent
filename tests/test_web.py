@@ -1,6 +1,9 @@
 """Testes automatizados de integração para a Interface Web FastAPI (tests/test_web.py)."""
 
 from datetime import datetime, timedelta, timezone
+from html.parser import HTMLParser
+import json
+import subprocess
 from unittest.mock import MagicMock
 
 import pytest
@@ -523,3 +526,543 @@ def test_web_depth_bonus_status_payload_and_four_pillar_aprendiz_360_unlock(
     assert res_eval["dashboard"]["depth_bonus_by_topic"]["t1"]["pending_bonus_xp"] == 0
     unlocked = {b["id"] for b in res_eval["dashboard"]["badges"] if b["unlocked"]}
     assert "aprendiz_360" in unlocked
+
+
+class _SemanticDOMInspector(HTMLParser):
+    """Inspetor HTML leve para validar contratos estruturais e ARIA na costura HTTP GET /."""
+
+    VOID_TAGS = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.stack: list[tuple[str, dict[str, str]]] = []
+        self.by_id: dict[str, dict[str, object]] = {}
+        self.stat_cards_count = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        attr_map = {k: (v if v is not None else "") for k, v in attrs}
+        classes = set(attr_map.get("class", "").split())
+        if "stat-card" in classes:
+            self.stat_cards_count += 1
+
+        ancestors = [t for t, _ in self.stack]
+        ancestor_ids = {a.get("id", "") for _, a in self.stack if a.get("id")}
+        el_id = attr_map.get("id")
+        if el_id:
+            self.by_id[el_id] = {
+                "tag": tag,
+                "attrs": attr_map,
+                "classes": classes,
+                "ancestors": ancestors,
+                "ancestor_ids": ancestor_ids,
+            }
+
+        if tag not in self.VOID_TAGS:
+            self.stack.append((tag, attr_map))
+
+    def handle_endtag(self, tag: str) -> None:
+        for idx in range(len(self.stack) - 1, -1, -1):
+            if self.stack[idx][0] == tag:
+                del self.stack[idx:]
+                break
+
+
+def _run_spa_interaction_scenario(html_text: str, js_text: str, scenario_js: str) -> dict:
+    """Executa app.js real sobre o HTML real de GET / em um DOM leve via Node local."""
+    harness = r"""
+const fs = require("fs");
+const payload = JSON.parse(fs.readFileSync(0, "utf8"));
+
+const VOID_TAGS = new Set(["area","base","br","col","embed","hr","img","input","link","meta","source","track","wbr"]);
+
+function toCamel(dashName) {
+  return dashName.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
+}
+
+class ClassList {
+  constructor(el) { this.el = el; }
+  _set() { return new Set((this.el.attrs.class || "").split(/\s+/).filter(Boolean)); }
+  _sync(s) { this.el.attrs.class = Array.from(s).join(" "); }
+  add(...names) { const s = this._set(); names.forEach((n) => n && s.add(n)); this._sync(s); }
+  remove(...names) { const s = this._set(); names.forEach((n) => s.delete(n)); this._sync(s); }
+  contains(name) { return this._set().has(name); }
+  toggle(name, force) {
+    const s = this._set();
+    const shouldHave = force !== undefined ? Boolean(force) : !s.has(name);
+    if (shouldHave) s.add(name); else s.delete(name);
+    this._sync(s);
+    return shouldHave;
+  }
+}
+
+class FakeElement {
+  constructor(tagName, attrs = {}, parent = null) {
+    this.tagName = String(tagName || "DIV").toUpperCase();
+    this.attrs = { ...attrs };
+    this.parentElement = parent;
+    this.children = [];
+    this.style = {};
+    this.value = this.attrs.value || "";
+    this._text = "";
+    this.onclick = null;
+    this.onchange = null;
+    this._listeners = {};
+    this.classList = new ClassList(this);
+    this.dataset = {};
+    Object.keys(this.attrs).forEach((k) => {
+      if (k.startsWith("data-")) {
+        this.dataset[toCamel(k.slice(5))] = this.attrs[k];
+      }
+    });
+  }
+  get id() { return this.attrs.id || ""; }
+  set id(v) { this.attrs.id = String(v); }
+  get className() { return this.attrs.class || ""; }
+  set className(v) { this.attrs.class = String(v); }
+  get textContent() {
+    if (this.children.length === 0) return this._text;
+    return this._text + this.children.map((c) => c.textContent).join("");
+  }
+  set textContent(v) {
+    this._text = String(v ?? "");
+    this.children = [];
+  }
+  get innerHTML() { return this._rawInner || this.textContent; }
+  set innerHTML(v) {
+    this._rawInner = String(v ?? "");
+    this._text = "";
+    this.children = [];
+    parseHtmlInto(this._rawInner, this);
+  }
+  setAttribute(k, v) {
+    this.attrs[k] = String(v);
+    if (k.startsWith("data-")) this.dataset[toCamel(k.slice(5))] = String(v);
+  }
+  getAttribute(k) { return Object.prototype.hasOwnProperty.call(this.attrs, k) ? this.attrs[k] : null; }
+  appendChild(child) {
+    child.parentElement = this;
+    this.children.push(child);
+    return child;
+  }
+  remove() {
+    if (!this.parentElement) return;
+    this.parentElement.children = this.parentElement.children.filter((c) => c !== this);
+    this.parentElement = null;
+  }
+  contains(node) {
+    let cur = node;
+    while (cur) {
+      if (cur === this) return true;
+      cur = cur.parentElement;
+    }
+    return false;
+  }
+  scrollIntoView() {}
+  addEventListener(type, fn) {
+    if (!this._listeners[type]) this._listeners[type] = [];
+    this._listeners[type].push(fn);
+  }
+  dispatchEvent(ev) {
+    const eventObj = { target: this, preventDefault() {}, stopPropagation() {}, ...ev };
+    let cur = this;
+    while (cur) {
+      const fns = cur._listeners[eventObj.type] || [];
+      fns.forEach((fn) => fn(eventObj));
+      if (eventObj.type === "click" && cur === this && typeof cur.onclick === "function") {
+        cur.onclick(eventObj);
+      }
+      if (eventObj.bubbles === false) break;
+      cur = cur.parentElement;
+    }
+    if (eventObj.bubbles !== false) {
+      (document._listeners[eventObj.type] || []).forEach((fn) => fn(eventObj));
+    }
+  }
+  click() { this.dispatchEvent({ type: "click", target: this, bubbles: true }); }
+  querySelectorAll(sel) {
+    const out = [];
+    const visit = (node) => {
+      node.children.forEach((c) => {
+        if (matchesSelector(c, sel)) out.push(c);
+        visit(c);
+      });
+    };
+    visit(this);
+    return out;
+  }
+  querySelector(sel) { return this.querySelectorAll(sel)[0] || null; }
+}
+
+function matchesSelector(el, sel) {
+  if (sel.startsWith(".")) return el.classList.contains(sel.slice(1));
+  if (sel.startsWith("#")) return el.id === sel.slice(1);
+  const attrMatch = sel.match(/^\[([a-zA-Z0-9_-]+)="([^"]*)"\]$/);
+  if (attrMatch) return el.getAttribute(attrMatch[1]) === attrMatch[2];
+  return el.tagName.toLowerCase() === sel.toLowerCase();
+}
+
+function parseAttrs(raw) {
+  const attrs = {};
+  const re = /([a-zA-Z0-9_:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/g;
+  let m;
+  while ((m = re.exec(raw)) !== null) {
+    attrs[m[1]] = m[2] ?? m[3] ?? m[4] ?? "";
+  }
+  return attrs;
+}
+
+function parseHtmlInto(html, rootEl) {
+  const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z0-9-]+)\s*>|<([a-zA-Z0-9-]+)([^>]*)>|([^<]+)/g;
+  const stack = [rootEl];
+  let m;
+  while ((m = tokenRe.exec(html)) !== null) {
+    if (m[0].startsWith("<!--")) continue;
+    if (m[1]) {
+      const closeTag = m[1].toUpperCase();
+      for (let i = stack.length - 1; i > 0; i--) {
+        if (stack[i].tagName === closeTag) {
+          stack.length = i;
+          break;
+        }
+      }
+    } else if (m[2]) {
+      const tag = m[2].toLowerCase();
+      const rawAttrs = m[3] || "";
+      const selfClosing = VOID_TAGS.has(tag) || /\/\s*$/.test(rawAttrs);
+      const el = new FakeElement(tag, parseAttrs(rawAttrs), stack[stack.length - 1]);
+      stack[stack.length - 1].appendChild(el);
+      if (!selfClosing) {
+        if (tag === "script" || tag === "style") {
+          const endRe = new RegExp(`</${tag}\\s*>`, "ig");
+          endRe.lastIndex = tokenRe.lastIndex;
+          const endMatch = endRe.exec(html);
+          if (endMatch) tokenRe.lastIndex = endRe.lastIndex;
+        } else {
+          stack.push(el);
+        }
+      }
+    } else if (m[4]) {
+      const txt = m[4];
+      if (txt.trim()) {
+        const top = stack[stack.length - 1];
+        top._text += txt;
+      }
+    }
+  }
+}
+
+const docRoot = new FakeElement("document");
+parseHtmlInto(payload.html, docRoot);
+
+const document = {
+  _listeners: {},
+  body: docRoot.querySelector("body") || docRoot,
+  createElement: (tag) => new FakeElement(tag),
+  getElementById: (id) => docRoot.querySelector(`#${id}`),
+  querySelectorAll: (sel) => docRoot.querySelectorAll(sel),
+  querySelector: (sel) => docRoot.querySelector(sel),
+  addEventListener(type, fn) {
+    if (!this._listeners[type]) this._listeners[type] = [];
+    this._listeners[type].push(fn);
+  },
+  dispatchEvent(ev) {
+    (this._listeners[ev.type] || []).forEach((fn) => fn(ev));
+  }
+};
+
+global.window = {};
+global.document = document;
+global.Blob = class {};
+global.URL = { createObjectURL: () => "blob:x", revokeObjectURL: () => {} };
+
+(async () => {
+  const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
+  const runner = new AsyncFunction(payload.js + "\n" + payload.scenario);
+  await runner();
+  process.exit(0);
+})().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
+"""
+    proc = subprocess.run(
+        ["node", "-e", harness],
+        input=json.dumps({"html": html_text, "js": js_text, "scenario": scenario_js}),
+        text=True,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    )
+    assert proc.returncode == 0, f"Falha no cenário JS:\nSTDOUT: {proc.stdout}\nSTDERR: {proc.stderr}"
+    return json.loads(proc.stdout.strip().splitlines()[-1])
+
+
+def test_clean_navbar_profile_capsule_and_mini_pills_progressive_disclosure(
+    web_client: TestClient,
+    temp_store: SessionStore,
+):
+    """Fatia 1 (#TASK-18): substitui os 4 cards grandes por cápsula de Perfil expansível + pílulas 🎯 Meta e 🔄 SRS na navbar."""
+    res_html = web_client.get("/")
+    assert res_html.status_code == 200
+
+    inspector = _SemanticDOMInspector()
+    inspector.feed(res_html.text)
+
+    # 1. Costura Estrutural: 4 cards grandes removidos e novos controles presentes dentro do <header>
+    assert inspector.stat_cards_count == 0
+    for required_id in ("nav-status-cluster", "btn-profile-capsule", "profile-popover", "btn-nav-goal", "btn-nav-srs"):
+        assert required_id in inspector.by_id, f"Elemento #{required_id} ausente no HTML"
+        assert "header" in inspector.by_id[required_id]["ancestors"], f"#{required_id} deve residir na <header>"
+
+    capsule_attrs = inspector.by_id["btn-profile-capsule"]["attrs"]
+    assert capsule_attrs.get("aria-expanded") == "false"
+    assert capsule_attrs.get("aria-controls") == "profile-popover"
+    assert "hidden" in inspector.by_id["profile-popover"]["classes"]
+
+    # 2. Costura Comportamental: prepara payload sem sessão e payload ativo real via FastAPI
+    empty_dash = web_client.get("/api/dashboard").json()
+
+    student = StudentProfile(
+        id="s_clean",
+        name="Marina",
+        target_subject="Kubernetes",
+        xp=210,
+        level=2,
+        current_streak=4,
+        longest_streak=6,
+        last_study_date=datetime.now(timezone.utc).date().isoformat(),
+    )
+    curr = Curriculum(
+        id="c_clean",
+        student_id=student.id,
+        subject="Kubernetes",
+        overview="Orquestração de containers",
+        target_days=10,
+        goal_label="Sprint K8s",
+        deadline_at=datetime.now(timezone.utc) + timedelta(days=8),
+        topics=[
+            Topic(
+                id="t1",
+                title="Pods",
+                description="Unidade básica",
+                status=TopicStatus.MASTERED,
+                mastery_score=92.0,
+                next_review_at=datetime.now(timezone.utc) - timedelta(hours=2),
+            ),
+            Topic(id="t2", title="Services", description="Rede interna", status=TopicStatus.AVAILABLE),
+        ],
+    )
+    temp_store.save_student(student)
+    temp_store.save_curriculum(curr)
+    temp_store.set_current_session(student.id, curr.id)
+    active_dash = web_client.get("/api/dashboard").json()
+    js_text = web_client.get("/static/app.js").text
+
+    scenario = f"""
+const emptyDash = {json.dumps(empty_dash)};
+const activeDash = {json.dumps(active_dash)};
+let nextDash = emptyDash;
+
+global.fetch = async (url) => ({{
+  ok: true,
+  json: async () => nextDash,
+}});
+
+await initApp();
+const clusterHiddenWhenEmpty = document.getElementById("nav-status-cluster").classList.contains("hidden");
+
+nextDash = activeDash;
+applyDashboard(activeDash);
+
+const clusterVisibleWhenActive = !document.getElementById("nav-status-cluster").classList.contains("hidden");
+const capsuleSummary = document.getElementById("btn-profile-capsule").textContent;
+const goalPillText = document.getElementById("btn-nav-goal").textContent;
+const srsPillText = document.getElementById("btn-nav-srs").textContent;
+
+// Abre popover clicando na cápsula
+const capsuleBtn = document.getElementById("btn-profile-capsule");
+const popover = document.getElementById("profile-popover");
+capsuleBtn.click();
+const openedByClick = !popover.classList.contains("hidden") && capsuleBtn.getAttribute("aria-expanded") === "true";
+const popoverLevelTitle = document.getElementById("hero-level-title").textContent;
+
+// Fecha popover com tecla Escape
+document.dispatchEvent({{ type: "keydown", key: "Escape" }});
+const closedByEscape = popover.classList.contains("hidden") && capsuleBtn.getAttribute("aria-expanded") === "false";
+
+// Reabre e fecha ao clicar fora da cápsula
+capsuleBtn.click();
+document.body.click();
+const closedByOutsideClick = popover.classList.contains("hidden") && capsuleBtn.getAttribute("aria-expanded") === "false";
+
+// Clicar na pílula 🎯 Meta abre o modal de meta preenchido
+document.getElementById("btn-nav-goal").click();
+const goalModalOpened = !document.getElementById("modal-goal").classList.contains("hidden");
+const goalInputLabel = document.getElementById("goal-label-input").value;
+document.getElementById("btn-close-goal-modal").click();
+
+// Clicar na pílula 🔄 SRS navega diretamente para a aba #tab-srs
+document.getElementById("btn-nav-srs").click();
+const srsTabActive = !document.getElementById("tab-srs").classList.contains("hidden") &&
+                     document.getElementById("tab-overview").classList.contains("hidden");
+
+console.log(JSON.stringify({{
+  clusterHiddenWhenEmpty,
+  clusterVisibleWhenActive,
+  capsuleSummary,
+  goalPillText,
+  srsPillText,
+  openedByClick,
+  popoverLevelTitle,
+  closedByEscape,
+  closedByOutsideClick,
+  goalModalOpened,
+  goalInputLabel,
+  srsTabActive,
+}}));
+"""
+    result = _run_spa_interaction_scenario(res_html.text, js_text, scenario)
+
+    assert result["clusterHiddenWhenEmpty"] is True
+    assert result["clusterVisibleWhenActive"] is True
+    assert "Nv. 2" in result["capsuleSummary"]
+    assert "4" in result["capsuleSummary"]
+    assert "50%" in result["goalPillText"]
+    assert "1" in result["srsPillText"]
+    assert result["openedByClick"] is True
+    assert "Nv. 2" in result["popoverLevelTitle"]
+    assert result["closedByEscape"] is True
+    assert result["closedByOutsideClick"] is True
+    assert result["goalModalOpened"] is True
+    assert result["goalInputLabel"] == "Sprint K8s"
+    assert result["srsTabActive"] is True
+
+
+def test_sticky_support_station_unifies_doubt_and_debug_minitabs(
+    web_client: TestClient,
+    temp_store: SessionStore,
+):
+    """Fatia 2 (#TASK-18): unifica Tira-Dúvidas e Debug em Estação Lateral sticky com mini-abas 💬 Dúvidas | 🔧 Debug."""
+    res_html = web_client.get("/")
+    assert res_html.status_code == 200
+
+    inspector = _SemanticDOMInspector()
+    inspector.feed(res_html.text)
+
+    # 1. Costura Estrutural & ARIA: estação única sticky com 💬 Dúvidas ativa por padrão e 🔧 Debug recolhida
+    assert "support-station" in inspector.by_id
+    station_classes = inspector.by_id["support-station"]["classes"]
+    assert any("sticky" in cls for cls in station_classes)
+    assert "tab-study" in inspector.by_id["support-station"]["ancestor_ids"]
+
+    for tab_id, panel_id, expected_selected, expected_hidden in (
+        ("btn-support-tab-doubt", "support-panel-doubt", "true", False),
+        ("btn-support-tab-debug", "support-panel-debug", "false", True),
+    ):
+        assert tab_id in inspector.by_id
+        assert panel_id in inspector.by_id
+        assert "support-station" in inspector.by_id[tab_id]["ancestor_ids"]
+        assert "support-station" in inspector.by_id[panel_id]["ancestor_ids"]
+        assert inspector.by_id[tab_id]["attrs"].get("role") == "tab"
+        assert inspector.by_id[tab_id]["attrs"].get("aria-selected") == expected_selected
+        assert inspector.by_id[tab_id]["attrs"].get("aria-controls") == panel_id
+        assert inspector.by_id[panel_id]["attrs"].get("role") == "tabpanel"
+        assert ("hidden" in inspector.by_id[panel_id]["classes"]) is expected_hidden
+
+    for doubt_child in ("doubt-input", "btn-ask-doubt", "doubt-output"):
+        assert "support-panel-doubt" in inspector.by_id[doubt_child]["ancestor_ids"]
+    for debug_child in ("debug-command-input", "debug-error-input", "btn-run-debug", "debug-output"):
+        assert "support-panel-debug" in inspector.by_id[debug_child]["ancestor_ids"]
+
+    # 2. Costura Comportamental: alternância entre mini-abas preservando inputs e saídas de API
+    student = StudentProfile(id="s_station", name="Rafael", target_subject="Docker")
+    curr = Curriculum(
+        id="c_station",
+        student_id=student.id,
+        subject="Docker",
+        overview="Containers",
+        topics=[Topic(id="t1", title="Volumes", description="Persistência", status=TopicStatus.AVAILABLE)],
+    )
+    temp_store.save_student(student)
+    temp_store.save_curriculum(curr)
+    temp_store.set_current_session(student.id, curr.id)
+    active_dash = web_client.get("/api/dashboard").json()
+    js_text = web_client.get("/static/app.js").text
+
+    scenario = f"""
+const activeDash = {json.dumps(active_dash)};
+global.fetch = async (url, opts) => {{
+  if (url === "/api/dashboard") {{
+    return {{ ok: true, json: async () => activeDash }};
+  }}
+  if (url === "/api/study/doubt") {{
+    return {{ ok: true, json: async () => ({{ answer: "Volumes sobrevivem à remoção do container." }}) }};
+  }}
+  if (url === "/api/study/debug") {{
+    return {{
+      ok: true,
+      json: async () => ({{
+        resolution: {{
+          error_summary: "Permissão negada no socket Docker.",
+          root_cause: "Usuário fora do grupo docker.",
+          fix_instructions: ["Adicione o usuário ao grupo docker"],
+          corrected_command_or_code: "docker volume ls",
+          prevention_tip: "Reinicie a sessão após usermod."
+        }}
+      }})
+    }};
+  }}
+  return {{ ok: true, json: async () => ({{}}) }};
+}};
+
+await initApp();
+
+const doubtPanel = document.getElementById("support-panel-doubt");
+const debugPanel = document.getElementById("support-panel-debug");
+const doubtTab = document.getElementById("btn-support-tab-doubt");
+const debugTab = document.getElementById("btn-support-tab-debug");
+
+const initialDoubtVisible = !doubtPanel.classList.contains("hidden") && doubtTab.getAttribute("aria-selected") === "true";
+const initialDebugHidden = debugPanel.classList.contains("hidden") && debugTab.getAttribute("aria-selected") === "false";
+
+// Envia dúvida na aba padrão 💬 Dúvidas
+document.getElementById("doubt-input").value = "Qual a vantagem de named volumes?";
+await document.getElementById("btn-ask-doubt").onclick();
+const doubtRendered = document.getElementById("doubt-output").textContent;
+
+// Alterna para 🔧 Debug e executa diagnóstico
+debugTab.click();
+const switchedToDebug = !debugPanel.classList.contains("hidden") &&
+                        doubtPanel.classList.contains("hidden") &&
+                        debugTab.getAttribute("aria-selected") === "true" &&
+                        doubtTab.getAttribute("aria-selected") === "false";
+
+document.getElementById("debug-command-input").value = "docker ps";
+document.getElementById("debug-error-input").value = "permission denied while trying to connect";
+await document.getElementById("btn-run-debug").onclick();
+const debugRendered = document.getElementById("debug-output").textContent;
+
+// Retorna para 💬 Dúvidas e confirma preservação do estado anterior
+doubtTab.click();
+const switchedBackToDoubt = !doubtPanel.classList.contains("hidden") &&
+                            debugPanel.classList.contains("hidden") &&
+                            document.getElementById("doubt-input").value === "Qual a vantagem de named volumes?" &&
+                            document.getElementById("doubt-output").textContent.includes("Volumes sobrevivem");
+
+console.log(JSON.stringify({{
+  initialDoubtVisible,
+  initialDebugHidden,
+  doubtRendered,
+  switchedToDebug,
+  debugRendered,
+  switchedBackToDoubt,
+}}));
+"""
+    result = _run_spa_interaction_scenario(res_html.text, js_text, scenario)
+
+    assert result["initialDoubtVisible"] is True
+    assert result["initialDebugHidden"] is True
+    assert "Volumes sobrevivem" in result["doubtRendered"]
+    assert result["switchedToDebug"] is True
+    assert "Permissão negada" in result["debugRendered"]
+    assert result["switchedBackToDoubt"] is True

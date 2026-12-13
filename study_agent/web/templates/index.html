@@ -58,14 +58,124 @@
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2.5">
-        <select id="student-switcher" class="bg-slate-900 border border-slate-700 text-slate-200 text-sm rounded-lg px-3 py-1.5 focus:outline-none focus:border-cyan-500 hidden"></select>
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Cluster Compacto de Status & Revelação Progressiva (visível com sessão ativa) -->
+        <div id="nav-status-cluster" class="hidden flex flex-wrap items-center gap-2">
+          <!-- Cápsula de Perfil Expansível (Nível + Mini XP + Ofensiva) -->
+          <div id="profile-capsule-wrapper" class="relative">
+            <button
+              id="btn-profile-capsule"
+              type="button"
+              aria-expanded="false"
+              aria-controls="profile-popover"
+              aria-haspopup="dialog"
+              title="Ver detalhes de Patente, XP, Ofensiva e Progresso"
+              class="flex items-center gap-2 px-3 py-1.5 rounded-full border border-slate-700/90 bg-slate-900/90 hover:bg-slate-800/90 hover:border-amber-500/40 text-xs transition shadow-sm"
+            >
+              <span id="nav-capsule-level" class="font-bold text-amber-300 whitespace-nowrap">⚡ Nv. 1</span>
+              <span class="hidden sm:inline-block w-12 h-1.5 bg-slate-800 rounded-full overflow-hidden">
+                <span id="nav-capsule-xp-bar" class="block h-full bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 transition-all duration-500" style="width: 0%"></span>
+              </span>
+              <span class="text-slate-600">•</span>
+              <span id="nav-capsule-streak" class="font-semibold text-orange-300 whitespace-nowrap">🕯️ 0d</span>
+              <span id="nav-capsule-chevron" class="text-[10px] text-slate-400 transition-transform duration-200">▾</span>
+            </button>
 
-        <button id="btn-export" class="btn-secondary text-xs px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 transition hidden" title="Exportar Resumo Markdown e Flashcards Anki">
-          📦 Exportar (.md / Anki)
+            <!-- Popover Expansível de Perfil & Progresso -->
+            <div
+              id="profile-popover"
+              role="dialog"
+              aria-label="Resumo detalhado do perfil e gamificação"
+              class="hidden popover-enter absolute right-0 mt-2 w-80 sm:w-96 z-50 rounded-2xl border border-slate-700/90 bg-slate-900/95 backdrop-blur-xl p-4 shadow-2xl space-y-3.5"
+            >
+              <!-- Bloco 1: Patente & XP -->
+              <div class="space-y-2 pb-3 border-b border-slate-800/90">
+                <div class="flex items-start justify-between gap-2">
+                  <div>
+                    <span class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Patente & XP Prático</span>
+                    <h3 id="hero-level-title" class="text-base font-bold text-amber-300">Nv. 1 • Iniciante</h3>
+                    <p id="hero-student-summary" class="text-[11px] text-slate-400 mt-0.5"></p>
+                  </div>
+                  <span class="text-xl">⚡</span>
+                </div>
+                <div>
+                  <div class="flex justify-between text-xs text-slate-300 mb-1">
+                    <span id="hero-xp-numbers">0 / 150 XP</span>
+                    <span id="hero-xp-pct" class="text-cyan-300 font-semibold">0%</span>
+                  </div>
+                  <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                    <div id="hero-xp-bar" class="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 transition-all duration-500" style="width: 0%"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Bloco 2: Ofensiva Diária -->
+              <div class="space-y-1 pb-3 border-b border-slate-800/90">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-baseline gap-2">
+                    <span id="hero-streak-flame" class="text-lg">🔥</span>
+                    <span id="hero-streak-days" class="text-sm font-extrabold text-orange-400">0 dias</span>
+                  </div>
+                  <span id="hero-streak-best" class="text-[11px] text-slate-400">recorde: 0d</span>
+                </div>
+                <p id="hero-streak-hint" class="text-[11px] text-slate-400 leading-relaxed">
+                  Estude um tópico ou faça uma revisão rápida para acender sua chama hoje!
+                </p>
+              </div>
+
+              <!-- Bloco 3: Termômetro da Trilha & Retenção -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span id="hero-goal-title" class="text-xs font-bold text-white truncate">Sem prazo definido</span>
+                  <button id="btn-edit-goal" type="button" class="text-[11px] text-cyan-400 hover:text-cyan-300 underline shrink-0">
+                    Editar meta
+                  </button>
+                </div>
+                <div class="flex justify-between text-[11px] mb-1">
+                  <span id="hero-goal-status" class="text-slate-300">Ritmo livre</span>
+                  <span id="hero-track-pct" class="text-emerald-400 font-semibold">0%</span>
+                </div>
+                <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+                  <div id="hero-track-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+                </div>
+                <div class="flex items-center justify-between gap-2 text-[11px] text-slate-400 pt-0.5">
+                  <span id="hero-goal-pace" class="truncate"></span>
+                  <span id="hero-srs-sub" class="shrink-0"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Pílula Mini Clicável: Meta com Prazo -->
+          <button
+            id="btn-nav-goal"
+            type="button"
+            title="Configurar ou acompanhar meta com prazo"
+            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-slate-700/90 bg-slate-900/90 hover:bg-slate-800 hover:border-emerald-500/40 text-xs text-slate-200 transition whitespace-nowrap"
+          >
+            <span>🎯</span>
+            <span id="nav-goal-pill-text" class="font-medium">Meta • 0%</span>
+          </button>
+
+          <!-- Pílula Mini Clicável: Fila SRS -->
+          <button
+            id="btn-nav-srs"
+            type="button"
+            title="Abrir fila de Revisão Rápida (SM-2)"
+            class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border border-slate-700/90 bg-slate-900/90 hover:bg-slate-800 hover:border-cyan-500/40 text-xs text-slate-200 transition whitespace-nowrap"
+          >
+            <span>🔄</span>
+            <span id="nav-srs-pill-text" class="font-medium">SRS • Em dia</span>
+          </button>
+        </div>
+
+        <select id="student-switcher" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-cyan-500 hidden"></select>
+
+        <button id="btn-export" class="btn-secondary text-xs px-2.5 py-1.5 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 transition hidden" title="Exportar Resumo Markdown e Flashcards Anki">
+          📦 Exportar
         </button>
 
-        <button id="btn-new-track" class="text-xs font-semibold px-3.5 py-2 rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-md shadow-cyan-500/20 transition">
+        <button id="btn-new-track" class="text-xs font-semibold px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-cyan-500 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white shadow-md shadow-cyan-500/20 transition">
           ✨ Nova Trilha
         </button>
       </div>
@@ -108,87 +218,6 @@
 
     <!-- Active Dashboard Content -->
     <div id="dashboard-root" class="hidden space-y-6">
-
-      <!-- Hero Gamification Strip (4 Cards) -->
-      <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <!-- Card 1: Nível & Barra de XP -->
-        <div class="stat-card rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-col justify-between">
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Patente & XP Prático</span>
-              <h3 id="hero-level-title" class="text-lg font-bold text-amber-300 mt-0.5">Nv. 1 • Iniciante</h3>
-            </div>
-            <span class="text-2xl">⚡</span>
-          </div>
-          <div class="mt-3">
-            <div class="flex justify-between text-xs text-slate-300 mb-1">
-              <span id="hero-xp-numbers">0 / 150 XP</span>
-              <span id="hero-xp-pct" class="text-cyan-300 font-semibold">0%</span>
-            </div>
-            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-              <div id="hero-xp-bar" class="h-full bg-gradient-to-r from-amber-400 via-orange-500 to-pink-500 transition-all duration-500" style="width: 0%"></div>
-            </div>
-            <p class="text-[11px] text-slate-400 mt-1.5" id="hero-student-summary"></p>
-          </div>
-        </div>
-
-        <!-- Card 2: Chama de Streak -->
-        <div class="stat-card rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-col justify-between">
-          <div class="flex items-start justify-between">
-            <div>
-              <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Ofensiva Diária</span>
-              <div class="flex items-baseline gap-2 mt-0.5">
-                <h3 id="hero-streak-days" class="text-2xl font-extrabold text-orange-400">0 dias</h3>
-                <span id="hero-streak-best" class="text-xs text-slate-400">recorde: 0d</span>
-              </div>
-            </div>
-            <span id="hero-streak-flame" class="text-3xl">🔥</span>
-          </div>
-          <p id="hero-streak-hint" class="text-xs text-slate-400 mt-3">
-            Estude um tópico ou faça uma revisão rápida para acender sua chama hoje!
-          </p>
-        </div>
-
-        <!-- Card 3: Termômetro de Meta com Prazo -->
-        <div class="stat-card rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-col justify-between">
-          <div class="flex items-start justify-between gap-2">
-            <div class="min-w-0">
-              <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Termômetro de Meta</span>
-              <h3 id="hero-goal-title" class="text-sm font-bold text-white truncate mt-0.5">Sem prazo definido</h3>
-            </div>
-            <button id="btn-edit-goal" class="text-xs text-cyan-400 hover:text-cyan-300 underline shrink-0">
-              Editar
-            </button>
-          </div>
-          <div class="mt-3">
-            <div class="flex justify-between text-xs mb-1">
-              <span id="hero-goal-status" class="text-slate-300">Ritmo livre</span>
-              <span id="hero-track-pct" class="text-emerald-400 font-semibold">0%</span>
-            </div>
-            <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
-              <div id="hero-track-bar" class="h-full bg-gradient-to-r from-emerald-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
-            </div>
-            <p id="hero-goal-pace" class="text-[11px] text-slate-400 mt-1.5"></p>
-          </div>
-        </div>
-
-        <!-- Card 4: Fila de Retenção SRS -->
-        <div class="stat-card rounded-2xl border border-slate-800 bg-slate-900/75 p-4 flex flex-col justify-between">
-          <div class="flex items-start justify-between">
-            <div>
-              <span class="text-xs uppercase tracking-wider text-slate-400 font-semibold">Memória Espaçada (SM-2)</span>
-              <h3 id="hero-srs-headline" class="text-lg font-bold text-emerald-300 mt-0.5">Em dia!</h3>
-            </div>
-            <span class="text-2xl">🔄</span>
-          </div>
-          <div class="mt-3 flex items-center justify-between gap-2">
-            <span id="hero-srs-sub" class="text-xs text-slate-400">0 revisões concluídas</span>
-            <button id="btn-hero-srs" class="text-xs font-semibold px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 transition">
-              Ver Fila
-            </button>
-          </div>
-        </div>
-      </section>
 
       <!-- TAB 1: VISÃO GERAL, ÁRVORE MERMAID & TÓPICOS -->
       <section id="tab-overview" class="tab-panel space-y-6">
@@ -248,7 +277,7 @@
           <p id="study-topic-desc" class="text-xs text-slate-400"></p>
         </div>
 
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <!-- Coluna Principal: Aula Markdown / Missões do Laboratório / Active Recall -->
           <div class="lg:col-span-8 space-y-6">
             <!-- Área de Aula Explicativa -->
@@ -327,41 +356,72 @@
             </div>
           </div>
 
-          <!-- Coluna Lateral: Tira-Dúvidas & Assistente de Debugging em Tempo Real -->
-          <div class="lg:col-span-4 space-y-6">
-            <!-- Assistente de Debugging -->
-            <div class="rounded-2xl border border-rose-500/30 bg-slate-900/75 p-5 space-y-3">
-              <div class="flex items-center gap-2">
-                <span class="text-xl">🔧</span>
-                <div>
-                  <h3 class="text-sm font-bold text-rose-300">Assistente de Debugging</h3>
-                  <p class="text-[11px] text-slate-400">Cole erros do terminal (habilita conquista 🐛 Caçador de Bugs)</p>
-                </div>
-              </div>
-              <input id="debug-command-input" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono" placeholder="Comando executado (opcional, ex: docker ps)" />
-              <textarea id="debug-error-input" rows="4" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-rose-200 font-mono" placeholder="Cole aqui a mensagem de erro ou stack trace..."></textarea>
-              <button id="btn-run-debug" class="w-full py-2 rounded-lg text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition">
-                🩺 Diagnosticar Erro Agora
+          <!-- Estação Lateral Sticky Unificada: Mini-Abas 💬 Dúvidas | 🔧 Debug -->
+          <aside id="support-station" class="lg:col-span-4 lg:sticky lg:top-28 rounded-2xl border border-slate-800 bg-slate-900/80 p-5 space-y-4 shadow-lg">
+            <div role="tablist" aria-label="Estação de Apoio da Sala de Estudo" class="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-950/90 border border-slate-800">
+              <button
+                id="btn-support-tab-doubt"
+                type="button"
+                role="tab"
+                data-support-tab="doubt"
+                aria-selected="true"
+                aria-controls="support-panel-doubt"
+                class="support-tab-btn px-3 py-2 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-200 border border-amber-500/40 transition flex items-center justify-center gap-1.5"
+              >
+                <span>💬</span>
+                <span>Dúvidas</span>
               </button>
-              <div id="debug-output" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs space-y-2"></div>
+              <button
+                id="btn-support-tab-debug"
+                type="button"
+                role="tab"
+                data-support-tab="debug"
+                aria-selected="false"
+                aria-controls="support-panel-debug"
+                class="support-tab-btn px-3 py-2 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-200 border border-transparent transition flex items-center justify-center gap-1.5"
+              >
+                <span>🔧</span>
+                <span>Debug</span>
+              </button>
             </div>
 
-            <!-- Tira-Dúvidas Contextual -->
-            <div class="rounded-2xl border border-slate-800 bg-slate-900/75 p-5 space-y-3">
-              <div class="flex items-center gap-2">
-                <span class="text-xl">💬</span>
-                <div>
-                  <h3 class="text-sm font-bold text-amber-300">Tirar Dúvida com o Professor</h3>
-                  <p class="text-[11px] text-slate-400">Pergunte exemplos extras ou esclareça conceitos</p>
-                </div>
+            <!-- Painel 1 (Padrão): Tira-Dúvidas Contextual -->
+            <div
+              id="support-panel-doubt"
+              role="tabpanel"
+              aria-labelledby="btn-support-tab-doubt"
+              class="support-tab-panel space-y-3"
+            >
+              <div>
+                <h3 class="text-sm font-bold text-amber-300">Tirar Dúvida com o Professor</h3>
+                <p class="text-[11px] text-slate-400">Pergunte exemplos extras ou esclareça conceitos sem sair da aula</p>
               </div>
-              <textarea id="doubt-input" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-white" placeholder="Qual sua dúvida sobre este tópico?"></textarea>
+              <textarea id="doubt-input" rows="3" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-white focus:outline-none focus:border-amber-500/60" placeholder="Qual sua dúvida sobre este tópico?"></textarea>
               <button id="btn-ask-doubt" class="w-full py-2 rounded-lg text-xs font-semibold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 transition">
                 💡 Perguntar ao Mentor
               </button>
-              <div id="doubt-output" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs prose-dark"></div>
+              <div id="doubt-output" class="hidden max-h-80 overflow-y-auto rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs prose-dark"></div>
             </div>
-          </div>
+
+            <!-- Painel 2: Assistente de Debugging em Tempo Real -->
+            <div
+              id="support-panel-debug"
+              role="tabpanel"
+              aria-labelledby="btn-support-tab-debug"
+              class="support-tab-panel hidden space-y-3"
+            >
+              <div>
+                <h3 class="text-sm font-bold text-rose-300">Assistente de Debugging</h3>
+                <p class="text-[11px] text-slate-400">Cole erros do terminal (habilita conquista 🐛 Caçador de Bugs)</p>
+              </div>
+              <input id="debug-command-input" type="text" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-rose-500/60" placeholder="Comando executado (opcional, ex: docker ps)" />
+              <textarea id="debug-error-input" rows="4" class="w-full bg-slate-950 border border-slate-700 rounded-lg p-3 text-xs text-rose-200 font-mono focus:outline-none focus:border-rose-500/60" placeholder="Cole aqui a mensagem de erro ou stack trace..."></textarea>
+              <button id="btn-run-debug" class="w-full py-2 rounded-lg text-xs font-semibold bg-rose-600/90 hover:bg-rose-500 text-white transition">
+                🩺 Diagnosticar Erro Agora
+              </button>
+              <div id="debug-output" class="hidden max-h-80 overflow-y-auto rounded-xl bg-slate-950 border border-slate-800 p-3.5 text-xs space-y-2"></div>
+            </div>
+          </aside>
         </div>
       </section>
 
